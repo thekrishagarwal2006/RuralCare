@@ -92,6 +92,10 @@ export const hospitalApi = {
     const res = await api.get(`/hospitals/${id}`);
     return res.data;
   },
+  getStats: async (id: string) => {
+    const res = await api.get(`/hospitals/${id}/stats`);
+    return res.data;
+  },
   getResources: async (id: string): Promise<HospitalResource> => {
     const res = await api.get(`/hospitals/${id}/resources`);
     return res.data;

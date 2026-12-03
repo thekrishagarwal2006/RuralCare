@@ -9,9 +9,11 @@ from app.models.models import (
     HospitalResource,
     HospitalResourceEvent,
     Referral,
+    ReferralEvent,
     ReferralStatus,
     User,
     UserRole,
+    ACTIVE_REFERRAL_STATUSES,
     EN_ROUTE_REFERRAL_STATUSES,
 )
 from app.schemas.schemas import HospitalOut, HospitalResourceOut, ResourceUpdate
@@ -70,6 +72,62 @@ def get_hospital(id: str, db: Session = Depends(get_db)):
     if not hosp:
         raise HTTPException(status_code=404, detail="Hospital not found")
     return hosp
+
+
+@router.get("/{id}/stats")
+def get_hospital_accountability_stats(id: str, db: Session = Depends(get_db)):
+    """Return referral accountability counters (accepted, rejected/declined, completed, active) and recent decisions."""
+    hosp = db.query(Hospital).filter(Hospital.id == id).first()
+    if not hosp:
+        raise HTTPException(status_code=404, detail="Hospital not found")
+
+    assigned_refs = db.query(Referral).filter(Referral.assigned_hospital_id == id).all()
+    completed_count = sum(1 for r in assigned_refs if r.status == ReferralStatus.COMPLETED)
+    active_count = sum(1 for r in assigned_refs if r.status in ACTIVE_REFERRAL_STATUSES)
+
+    hosp_name_lower = (hosp.name or "").strip().lower()
+    events = (
+        db.query(ReferralEvent)
+        .filter(
+            ReferralEvent.event_type.in_(
+                ["HOSPITAL_ACCEPTED", "HOSPITAL_CONFIRMED", "HOSPITAL_REJECTED", "REFERRAL_COMPLETED"]
+            )
+        )
+        .order_by(ReferralEvent.timestamp.desc())
+        .limit(200)
+        .all()
+    )
+    assigned_ref_ids = {r.id for r in assigned_refs}
+    matched_events = []
+    rejected_count = 0
+    accepted_events_count = 0
+    for ev in events:
+        desc_lower = (ev.description or "").lower()
+        is_this_hosp = (hosp_name_lower and hosp_name_lower in desc_lower) or (ev.referral_id in assigned_ref_ids)
+        if not is_this_hosp:
+            continue
+        if ev.event_type == "HOSPITAL_REJECTED":
+            rejected_count += 1
+        elif ev.event_type in ("HOSPITAL_ACCEPTED", "HOSPITAL_CONFIRMED"):
+            accepted_events_count += 1
+        matched_events.append({
+            "id": ev.id,
+            "referral_id": ev.referral_id,
+            "event_type": ev.event_type,
+            "description": ev.description,
+            "timestamp": ev.timestamp,
+        })
+
+    accepted_count = max(accepted_events_count, completed_count + active_count)
+    return {
+        "hospital_id": hosp.id,
+        "hospital_name": hosp.name,
+        "accepted_count": accepted_count,
+        "rejected_count": rejected_count,
+        "completed_count": completed_count,
+        "active_count": active_count,
+        "recent_decisions": matched_events[:12],
+    }
 
 
 @router.get("/{id}/resources", response_model=HospitalResourceOut)

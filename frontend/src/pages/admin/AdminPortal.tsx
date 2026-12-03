@@ -456,11 +456,16 @@ export const AdminPortal: React.FC = () => {
     },
     {
       key: 'status',
-      header: 'GPS Status',
+      header: 'GPS / Trips',
       render: (a) => (
-        <span className="px-2.5 py-0.5 rounded border border-[#E2E8F0] bg-[#F5F7FA] font-medium text-sm">
-          {a.connection_status}
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="px-2.5 py-0.5 rounded border border-[#E2E8F0] bg-[#F5F7FA] font-medium text-sm">
+            {a.connection_status}
+          </span>
+          <span className="text-sm text-[#0D9488] font-semibold tabular-nums">
+            {a.completed_trips_count ?? 0} trips
+          </span>
+        </div>
       ),
     },
     {

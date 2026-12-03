@@ -448,6 +448,14 @@ def list_ambulances_admin(
     )
     users_by_amb = {u.associated_entity_id: u for u in ops}
     hosps_by_id = {h.id: h.name for h in db.query(Hospital).all()}
+    amb_completed: dict = {}
+    for amb_id, st in (
+        db.query(Referral.assigned_ambulance_id, Referral.status)
+        .filter(Referral.assigned_ambulance_id.isnot(None))
+        .all()
+    ):
+        if st == ReferralStatus.COMPLETED:
+            amb_completed[amb_id] = amb_completed.get(amb_id, 0) + 1
 
     return [
         {
@@ -461,6 +469,7 @@ def list_ambulances_admin(
             "home_hospital_name": hosps_by_id.get(a.home_hospital_id, "Regional Hub"),
             "connection_status": a.connection_status or "OFFLINE",
             "is_available": bool(a.is_available),
+            "completed_trips_count": amb_completed.get(a.id, 0),
             "operator_username": users_by_amb[a.id].username if a.id in users_by_amb else "N/A",
         }
         for a in ambulances

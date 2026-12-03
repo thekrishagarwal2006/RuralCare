@@ -41,7 +41,25 @@ def _effective_connection_status(amb: Ambulance) -> str:
     return status_val
 
 
-def _serialize_ambulance(amb: Ambulance) -> dict:
+def _build_ambulance_trip_counts(db: Session) -> dict:
+    counts: dict = {}
+    refs = (
+        db.query(Referral.assigned_ambulance_id, Referral.status)
+        .filter(Referral.assigned_ambulance_id.isnot(None))
+        .all()
+    )
+    for amb_id, status_val in refs:
+        entry = counts.setdefault(amb_id, {"completed": 0, "active": 0, "total": 0})
+        entry["total"] += 1
+        if status_val == ReferralStatus.COMPLETED:
+            entry["completed"] += 1
+        elif status_val in ACTIVE_REFERRAL_STATUSES:
+            entry["active"] += 1
+    return counts
+
+
+def _serialize_ambulance(amb: Ambulance, trip_counts: Optional[dict] = None) -> dict:
+    tc = (trip_counts or {}).get(amb.id, {})
     return {
         "id": amb.id,
         "vehicle_number": amb.vehicle_number,
@@ -61,6 +79,9 @@ def _serialize_ambulance(amb: Ambulance) -> dict:
         "last_location_at": amb.last_location_at,
         "connection_status": _effective_connection_status(amb),
         "is_available": bool(amb.is_available),
+        "completed_trips_count": tc.get("completed", 0),
+        "active_trips_count": tc.get("active", 0),
+        "total_trips_count": tc.get("total", 0),
     }
 
 
@@ -80,7 +101,8 @@ def _authorize_ambulance_operator(user: User, ambulance_id: str):
 @router.get("", response_model=List[AmbulanceOut])
 def get_ambulances(db: Session = Depends(get_db)):
     ambulances = db.query(Ambulance).all()
-    return [_serialize_ambulance(a) for a in ambulances]
+    trip_counts = _build_ambulance_trip_counts(db)
+    return [_serialize_ambulance(a, trip_counts) for a in ambulances]
 
 
 @router.get("/dispatch/recommendations")
@@ -107,7 +129,8 @@ def get_ambulance(id: str, db: Session = Depends(get_db)):
     amb = db.query(Ambulance).filter(Ambulance.id == id).first()
     if not amb:
         raise HTTPException(status_code=404, detail="Ambulance not found")
-    return _serialize_ambulance(amb)
+    trip_counts = _build_ambulance_trip_counts(db)
+    return _serialize_ambulance(amb, trip_counts)
 
 
 @router.get("/{id}/locations")

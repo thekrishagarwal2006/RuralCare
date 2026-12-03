@@ -11,6 +11,7 @@ import {
   XCircle,
   Boxes,
   Stethoscope,
+  Building2,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useWebSocketContext } from '../../contexts/WebSocketContext';
@@ -78,6 +79,7 @@ export const HospitalDashboard: React.FC = () => {
   const [allHospitals, setAllHospitals] = useState<Hospital[]>([]);
   const [hospital, setHospital] = useState<Hospital | null>(null);
   const [resources, setResources] = useState<HospitalResource | null>(null);
+  const [hospStats, setHospStats] = useState<any>(null);
   const [incoming, setIncoming] = useState<Referral[]>([]);
   const [ambTelemetry, setAmbTelemetry] = useState<Record<string, Ambulance>>({});
   const [searchQuery, setSearchQuery] = useState('');
@@ -107,14 +109,16 @@ export const HospitalDashboard: React.FC = () => {
           setSelectedHospId(targetId);
         }
 
-        const [hospData, resData, incData] = await Promise.all([
+        const [hospData, resData, incData, statsData] = await Promise.all([
           hospitalApi.getHospital(targetId),
           hospitalApi.getResources(targetId),
           referralApi.getIncomingForHospital(targetId),
+          hospitalApi.getStats(targetId).catch(() => null),
         ]);
         setHospital(hospData);
         setResources(resData);
         setIncoming(incData);
+        if (statsData) setHospStats(statsData);
 
         const ambIds = Array.from(
           new Set(incData.map((r) => r.assigned_ambulance_id).filter(Boolean) as string[])
@@ -553,6 +557,64 @@ export const HospitalDashboard: React.FC = () => {
           )}
         </Card>
       </div>
+
+      {hospStats && (
+        <Card>
+          <CardHeader
+            title="Hospital Referral Accountability & Decisions"
+            subtitle="Verified count of referrals accepted, declined/rerouted, active, and completed"
+            icon={<Building2 className="h-5 w-5 text-[#16324F]" />}
+          />
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 tabular-nums mb-4">
+            <div className="bg-[#F5F7FA] border border-[#E2E8F0] rounded-md p-3.5">
+              <div className="text-sm text-[#64748B]">Accepted</div>
+              <div className="text-2xl font-semibold text-[#0D9488] mt-1">
+                {hospStats.accepted_count ?? 0}
+              </div>
+            </div>
+            <div className="bg-[#F5F7FA] border border-[#E2E8F0] rounded-md p-3.5">
+              <div className="text-sm text-[#64748B]">Rejected / Declined</div>
+              <div className="text-2xl font-semibold text-[#DC2626] mt-1">
+                {hospStats.rejected_count ?? 0}
+              </div>
+            </div>
+            <div className="bg-[#F5F7FA] border border-[#E2E8F0] rounded-md p-3.5">
+              <div className="text-sm text-[#64748B]">Completed Handovers</div>
+              <div className="text-2xl font-semibold text-[#16A34A] mt-1">
+                {hospStats.completed_count ?? 0}
+              </div>
+            </div>
+            <div className="bg-[#F5F7FA] border border-[#E2E8F0] rounded-md p-3.5">
+              <div className="text-sm text-[#64748B]">Currently Active</div>
+              <div className="text-2xl font-semibold text-[#16324F] mt-1">
+                {hospStats.active_count ?? 0}
+              </div>
+            </div>
+          </div>
+
+          {Array.isArray(hospStats.recent_decisions) && hospStats.recent_decisions.length > 0 && (
+            <div className="space-y-2 border-t border-[#E2E8F0] pt-3">
+              <div className="text-sm font-semibold text-[#1E293B]">Recent Decision Audit Log</div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-sm">
+                {hospStats.recent_decisions.slice(0, 6).map((ev: any) => (
+                  <div
+                    key={ev.id}
+                    className="p-3 rounded bg-[#F5F7FA] border border-[#E2E8F0] space-y-1"
+                  >
+                    <div className="flex items-center justify-between gap-2 font-semibold text-[#16324F]">
+                      <span>{ev.event_type.replace(/_/g, ' ')}</span>
+                      <span className="text-xs text-[#64748B] tabular-nums">
+                        {new Date(ev.timestamp).toLocaleTimeString()}
+                      </span>
+                    </div>
+                    <p className="text-[#1E293B] leading-snug">{ev.description}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </Card>
+      )}
 
       <ConfirmDialog
         open={Boolean(rejectTarget)}

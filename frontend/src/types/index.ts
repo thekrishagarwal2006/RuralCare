@@ -150,6 +150,9 @@ export interface Ambulance {
   last_location_at?: string | null;
   connection_status?: string;
   is_available: boolean;
+  completed_trips_count?: number;
+  active_trips_count?: number;
+  total_trips_count?: number;
   heading?: number;
   speed?: number;
 }

@@ -225,6 +225,9 @@ class AmbulanceOut(BaseModel):
     last_location_at: Optional[datetime] = None
     connection_status: str = "OFFLINE"
     is_available: bool
+    completed_trips_count: int = 0
+    active_trips_count: int = 0
+    total_trips_count: int = 0
     model_config = ConfigDict(from_attributes=True)
 
 class LocationUpdate(BaseModel):

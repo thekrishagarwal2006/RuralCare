@@ -298,6 +298,7 @@ def sync_verified_pune_dataset_to_db():
     db: Session = SessionLocal()
     try:
         hosp_csv = os.path.join(os.path.dirname(__file__), "..", "database", "pune_hospitals_verified.csv")
+        phc_csv = os.path.join(os.path.dirname(__file__), "..", "database", "pune_phcs_verified.csv")
         amb_csv = os.path.join(os.path.dirname(__file__), "..", "database", "pune_ambulances_verified.csv")
 
         existing_hospitals = db.query(Hospital).all()
@@ -305,6 +306,61 @@ def sync_verified_pune_dataset_to_db():
         existing_names = {h.name.strip().lower(): h for h in existing_hospitals}
         existing_codes = {h.hospital_code for h in existing_hospitals if h.hospital_code}
         existing_usernames = {u.username for u in db.query(User).all()}
+
+        # 0. Sync missing PHCs
+        added_phcs = 0
+        if os.path.exists(phc_csv):
+            phc_id_map = [
+                ("phc-shirur-01", "phc_shirur", "ShirurDoctor@2026"),
+                ("phc-khed-02", "phc_khed", "KhedDoctor@2026"),
+                ("phc-junnar-03", "phc_junnar", "JunnarDoctor@2026"),
+                ("phc-baramati-04", "phc_baramati", "BaramatiDoctor@2026"),
+                ("phc-bhor-05", "phc_bhor", "BhorDoctor@2026"),
+                ("phc-saswad-06", "phc_saswad", "SaswadDoctor@2026"),
+            ]
+            existing_phcs = db.query(PHCCenter).all()
+            existing_phc_names = {p.name.strip().lower() for p in existing_phcs}
+            existing_phc_ids = {p.id for p in existing_phcs}
+
+            with open(phc_csv, "r", encoding="utf-8") as f:
+                phc_rows = list(csv.DictReader(f))
+            for i, prow in enumerate(phc_rows):
+                pname = prow["name"].strip()
+                pid, puser, ppass = phc_id_map[i] if i < len(phc_id_map) else (f"phc-mh-{i+1:02d}", f"phc_pune_{i+1}", f"PhcPune@{i+1}2026")
+                if pname.lower() in existing_phc_names or (pid and pid in existing_phc_ids):
+                    continue
+                phc = PHCCenter(
+                    id=pid,
+                    name=pname,
+                    city=prow["city"].strip(),
+                    district=prow["district"].strip(),
+                    state=prow["state"].strip(),
+                    latitude=float(prow["latitude"]),
+                    longitude=float(prow["longitude"]),
+                    contact_number=prow["contact_number"].strip(),
+                )
+                db.add(phc)
+                db.flush()
+                existing_phc_names.add(pname.lower())
+                existing_phc_ids.add(phc.id)
+
+                uname = puser
+                suffix = 1
+                while uname in existing_usernames:
+                    uname = f"{puser}_{suffix}"
+                    suffix += 1
+                db.add(
+                    User(
+                        username=uname,
+                        email=f"{uname}@phc.maharashtra.gov.in",
+                        hashed_password=get_password_hash(ppass),
+                        full_name=f"Dr. Medical Officer ({prow['city'].strip()})",
+                        role=UserRole.PHC_DOCTOR,
+                        associated_entity_id=phc.id,
+                    )
+                )
+                existing_usernames.add(uname)
+                added_phcs += 1
 
         added_hosps = 0
         if os.path.exists(hosp_csv):
@@ -455,12 +511,92 @@ def sync_verified_pune_dataset_to_db():
                 existing_usernames.add(uname)
                 added_ambs += 1
 
-        if added_hosps or added_ambs:
+        if added_phcs or added_hosps or added_ambs:
             db.commit()
-            print(f"Synced dataset cleanly: +{added_hosps} hospitals, +{added_ambs} ambulances.")
+            print(f"Synced dataset cleanly: +{added_phcs} PHCs, +{added_hosps} hospitals, +{added_ambs} ambulances.")
         return added_hosps, added_ambs
     finally:
         db.close()
+
+
+def export_credentials_sheet():
+    """Generate docs/CREDENTIALS_DIRECTORY.csv and docs/CREDENTIALS_DIRECTORY.md for all seeded accounts."""
+    root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    hosp_csv = os.path.join(root_dir, "database", "pune_hospitals_verified.csv")
+    phc_csv = os.path.join(root_dir, "database", "pune_phcs_verified.csv")
+    amb_csv = os.path.join(root_dir, "database", "pune_ambulances_verified.csv")
+    out_csv = os.path.join(root_dir, "docs", "CREDENTIALS_DIRECTORY.csv")
+    out_md = os.path.join(root_dir, "docs", "CREDENTIALS_DIRECTORY.md")
+
+    rows = [
+        {"role": "ADMIN", "username": "admin", "password": "admin123", "facility_or_unit": "System Administration & Registry", "city": "Pune", "district": "Pune"},
+        {"role": "COMMAND_CENTER", "username": "command1", "password": "command123", "facility_or_unit": "Pune District Emergency Control", "city": "Pune", "district": "Pune"},
+    ]
+
+    phc_id_map = [
+        ("phc_shirur", "ShirurDoctor@2026"),
+        ("phc_khed", "KhedDoctor@2026"),
+        ("phc_junnar", "JunnarDoctor@2026"),
+        ("phc_baramati", "BaramatiDoctor@2026"),
+        ("phc_bhor", "BhorDoctor@2026"),
+        ("phc_saswad", "SaswadDoctor@2026"),
+    ]
+    if os.path.exists(phc_csv):
+        with open(phc_csv, "r", encoding="utf-8") as f:
+            for i, prow in enumerate(csv.DictReader(f)):
+                u, p = phc_id_map[i] if i < len(phc_id_map) else (f"phc_pune_{i+1}", f"PhcPune@{i+1}2026")
+                rows.append({
+                    "role": "PHC_DOCTOR",
+                    "username": u,
+                    "password": p,
+                    "facility_or_unit": prow["name"].strip(),
+                    "city": prow["city"].strip(),
+                    "district": prow["district"].strip(),
+                })
+
+    if os.path.exists(amb_csv):
+        with open(amb_csv, "r", encoding="utf-8") as f:
+            for i, arow in enumerate(csv.DictReader(f), start=1):
+                u = (arow.get("username") or f"driver{i}").strip()
+                rows.append({
+                    "role": "AMBULANCE_OPERATOR",
+                    "username": u,
+                    "password": "driver123",
+                    "facility_or_unit": f"{arow['vehicle_number'].strip()} ({arow['driver_name'].strip()} - {arow.get('ambulance_type', 'ALS')})",
+                    "city": arow.get("home_hospital_name", "").strip(),
+                    "district": "Maharashtra",
+                })
+
+    if os.path.exists(hosp_csv):
+        with open(hosp_csv, "r", encoding="utf-8") as f:
+            for idx, hrow in enumerate(csv.DictReader(f), start=1):
+                name = hrow["name"].strip()
+                first_word = "".join(c for c in name.lower().split()[0] if c.isalnum()) or f"h{idx}"
+                u = f"hosp_{first_word}_{idx}"
+                p = f"{first_word.capitalize()}@2026Secure"
+                rows.append({
+                    "role": "HOSPITAL_STAFF",
+                    "username": u,
+                    "password": p,
+                    "facility_or_unit": name,
+                    "city": hrow["city"].strip(),
+                    "district": hrow["district"].strip(),
+                })
+
+    with open(out_csv, "w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=["role", "username", "password", "facility_or_unit", "city", "district"])
+        w.writeheader()
+        w.writerows(rows)
+
+    with open(out_md, "w", encoding="utf-8") as f:
+        f.write("# RuralCare — Complete Login Credentials Sheet\n\n")
+        f.write(f"Total provisioned accounts: **{len(rows)}** (Admin, Command Center, 26 PHCs, 50 Ambulances, 150 Hospitals).\n\n")
+        f.write("| Role | Username | Password | Facility / Unit | City | District |\n")
+        f.write("|---|---|---|---|---|---|\n")
+        for r in rows:
+            f.write(f"| `{r['role']}` | `{r['username']}` | `{r['password']}` | {r['facility_or_unit']} | {r['city']} | {r['district']} |\n")
+
+    return len(rows)
 
 
 if __name__ == "__main__":

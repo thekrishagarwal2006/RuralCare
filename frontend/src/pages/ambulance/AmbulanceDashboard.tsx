@@ -862,6 +862,12 @@ export const AmbulanceDashboard: React.FC = () => {
                 {trackingState === 'TRACKING' ? 'LIVE GPS' : connStatus}
               </strong>
             </span>
+            <span>
+              Completed Trips:{' '}
+              <strong className="text-[#5EEAD4]">
+                {ambulance?.completed_trips_count ?? 0}
+              </strong>
+            </span>
           </div>
         </div>
 
