@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: ruralcare-backend
+    runtime: python
+    plan: free
+    buildCommand: pip install -r backend/requirements.txt
+    startCommand: cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1 --proxy-headers --forwarded-allow-ips "*"
+    healthCheckPath: /health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ORIGINS
+        value: https://rural-care-pi.vercel.app
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ruralcare-db
+          property: connectionString
+
+databases:
+  - name: ruralcare-db
+    plan: free
