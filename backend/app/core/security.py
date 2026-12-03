@@ -26,7 +26,7 @@ def _legacy_pbkdf2_hash(password: str) -> str:
 def get_password_hash(password: str) -> str:
     """Generates a per-user salted bcrypt password hash."""
     pw_bytes = password.encode("utf-8")[:72]
-    return bcrypt.hashpw(pw_bytes, bcrypt.gensalt(rounds=12)).decode("utf-8")
+    return bcrypt.hashpw(pw_bytes, bcrypt.gensalt(rounds=10)).decode("utf-8")
 
 
 def is_legacy_password_hash(hashed_password: str) -> bool:
