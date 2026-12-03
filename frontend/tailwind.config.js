@@ -6,25 +6,39 @@ export default {
   ],
   theme: {
     extend: {
+      fontFamily: {
+        sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+      },
       colors: {
-        medical: {
-          50: '#f0f7ff',
-          100: '#e0effe',
-          500: '#0284c7',
-          600: '#0369a1',
-          700: '#075985',
-          800: '#0c4a6e',
-          900: '#0a3654',
+        navy: {
+          DEFAULT: '#16324F',
+          50: '#EEF3F8',
+          100: '#D9E3EE',
+          600: '#1D4268',
+          700: '#16324F',
+          800: '#10253B',
+          900: '#0B1A2A',
         },
-        emergency: {
-          50: '#fff1f2',
-          100: '#ffe4e6',
-          500: '#f43f5e',
-          600: '#e11d48',
-          700: '#be123c',
-        }
-      }
+        tealcare: {
+          DEFAULT: '#0D9488',
+          50: '#F0FDFA',
+          100: '#CCFBF1',
+          600: '#0D9488',
+          700: '#0F766E',
+        },
+        canvas: '#F5F7FA',
+        surface: '#FFFFFF',
+        ink: '#1E293B',
+        muted: '#64748B',
+        line: '#E2E8F0',
+        clinical: {
+          success: '#16A34A',
+          warning: '#D97706',
+          danger: '#DC2626',
+          info: '#2563EB',
+        },
+      },
     },
   },
   plugins: [],
-}
+};

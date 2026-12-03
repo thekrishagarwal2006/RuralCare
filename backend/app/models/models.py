@@ -17,12 +17,117 @@ class UserRole(str, enum.Enum):
 
 class ReferralStatus(str, enum.Enum):
     PENDING = "PENDING"
-    ACCEPTED = "ACCEPTED"
+    HOSPITAL_ACCEPTED = "HOSPITAL_ACCEPTED"
+    ACCEPTED = "ACCEPTED"  # Legacy alias kept compatible with existing records
+    AMBULANCE_ASSIGNED = "AMBULANCE_ASSIGNED"
     IN_TRANSIT = "IN_TRANSIT"
     AT_RISK = "AT_RISK"
     REROUTING = "REROUTING"
+    ARRIVED = "ARRIVED"
     COMPLETED = "COMPLETED"
     CANCELLED = "CANCELLED"
+    CONNECTION_LOST = "CONNECTION_LOST"
+
+
+ACTIVE_REFERRAL_STATUSES = [
+    ReferralStatus.PENDING,
+    ReferralStatus.HOSPITAL_ACCEPTED,
+    ReferralStatus.ACCEPTED,
+    ReferralStatus.AMBULANCE_ASSIGNED,
+    ReferralStatus.IN_TRANSIT,
+    ReferralStatus.AT_RISK,
+    ReferralStatus.REROUTING,
+    ReferralStatus.ARRIVED,
+    ReferralStatus.CONNECTION_LOST,
+]
+
+EN_ROUTE_REFERRAL_STATUSES = [
+    ReferralStatus.HOSPITAL_ACCEPTED,
+    ReferralStatus.ACCEPTED,
+    ReferralStatus.AMBULANCE_ASSIGNED,
+    ReferralStatus.IN_TRANSIT,
+    ReferralStatus.AT_RISK,
+    ReferralStatus.REROUTING,
+    ReferralStatus.CONNECTION_LOST,
+]
+
+VALID_REFERRAL_TRANSITIONS = {
+    ReferralStatus.PENDING: {
+        ReferralStatus.HOSPITAL_ACCEPTED,
+        ReferralStatus.ACCEPTED,
+        ReferralStatus.AMBULANCE_ASSIGNED,
+        ReferralStatus.CANCELLED,
+    },
+    ReferralStatus.HOSPITAL_ACCEPTED: {
+        ReferralStatus.AMBULANCE_ASSIGNED,
+        ReferralStatus.IN_TRANSIT,
+        ReferralStatus.AT_RISK,
+        ReferralStatus.REROUTING,
+        ReferralStatus.CANCELLED,
+    },
+    ReferralStatus.ACCEPTED: {
+        ReferralStatus.AMBULANCE_ASSIGNED,
+        ReferralStatus.IN_TRANSIT,
+        ReferralStatus.AT_RISK,
+        ReferralStatus.REROUTING,
+        ReferralStatus.ARRIVED,
+        ReferralStatus.COMPLETED,
+        ReferralStatus.CANCELLED,
+    },
+    ReferralStatus.AMBULANCE_ASSIGNED: {
+        ReferralStatus.IN_TRANSIT,
+        ReferralStatus.AT_RISK,
+        ReferralStatus.REROUTING,
+        ReferralStatus.CONNECTION_LOST,
+        ReferralStatus.ARRIVED,
+        ReferralStatus.CANCELLED,
+    },
+    ReferralStatus.IN_TRANSIT: {
+        ReferralStatus.AT_RISK,
+        ReferralStatus.REROUTING,
+        ReferralStatus.CONNECTION_LOST,
+        ReferralStatus.ARRIVED,
+        ReferralStatus.COMPLETED,
+        ReferralStatus.CANCELLED,
+    },
+    ReferralStatus.CONNECTION_LOST: {
+        ReferralStatus.IN_TRANSIT,
+        ReferralStatus.AT_RISK,
+        ReferralStatus.REROUTING,
+        ReferralStatus.ARRIVED,
+        ReferralStatus.COMPLETED,
+        ReferralStatus.CANCELLED,
+    },
+    ReferralStatus.AT_RISK: {
+        ReferralStatus.IN_TRANSIT,
+        ReferralStatus.REROUTING,
+        ReferralStatus.CONNECTION_LOST,
+        ReferralStatus.ARRIVED,
+        ReferralStatus.COMPLETED,
+        ReferralStatus.CANCELLED,
+    },
+    ReferralStatus.REROUTING: {
+        ReferralStatus.IN_TRANSIT,
+        ReferralStatus.AT_RISK,
+        ReferralStatus.CONNECTION_LOST,
+        ReferralStatus.ARRIVED,
+        ReferralStatus.COMPLETED,
+        ReferralStatus.CANCELLED,
+    },
+    ReferralStatus.ARRIVED: {
+        ReferralStatus.COMPLETED,
+        ReferralStatus.CANCELLED,
+    },
+    ReferralStatus.COMPLETED: set(),
+    ReferralStatus.CANCELLED: set(),
+}
+
+
+class RerouteApprovalStatus(str, enum.Enum):
+    PENDING_APPROVAL = "PENDING_APPROVAL"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+    AUTO_RESOLVED = "AUTO_RESOLVED"
 
 class RerouteDecisionEnum(str, enum.Enum):
     CONTINUE = "CONTINUE"
@@ -46,8 +151,9 @@ class PHCCenter(Base):
 
     id = Column(String(36), primary_key=True, default=generate_uuid)
     name = Column(String(255), nullable=False)
-    district = Column(String(100), nullable=False)
-    state = Column(String(100), nullable=False)
+    city = Column(String(100), default="Pune", index=True)
+    district = Column(String(100), nullable=False, index=True)
+    state = Column(String(100), nullable=False, index=True)
     latitude = Column(Float, nullable=False)
     longitude = Column(Float, nullable=False)
     contact_number = Column(String(20), nullable=False)
@@ -57,14 +163,20 @@ class Hospital(Base):
     __tablename__ = "hospitals"
 
     id = Column(String(36), primary_key=True, default=generate_uuid)
+    hospital_code = Column(String(50), unique=True, nullable=True, index=True)
+    osm_id = Column(String(64), nullable=True)
     name = Column(String(255), nullable=False)
-    district = Column(String(100), nullable=False)
-    state = Column(String(100), nullable=False)
+    city = Column(String(100), default="Pune", index=True)
+    district = Column(String(100), nullable=False, index=True)
+    state = Column(String(100), nullable=False, index=True)
+    address = Column(Text, nullable=True)
+    pincode = Column(String(20), nullable=True)
     tier = Column(String(50), default="Tertiary Care")
     latitude = Column(Float, nullable=False)
     longitude = Column(Float, nullable=False)
     contact_number = Column(String(20), nullable=False)
     is_active = Column(Boolean, default=True)
+    is_demo = Column(Boolean, default=False)
     created_at = Column(DateTime, default=datetime.utcnow)
 
     resources = relationship("HospitalResource", back_populates="hospital", uselist=False)
@@ -76,10 +188,12 @@ class HospitalResource(Base):
     hospital_id = Column(String(36), ForeignKey("hospitals.id"), unique=True, nullable=False)
     icu_total = Column(Integer, default=10)
     icu_occupied = Column(Integer, default=9)
+    icu_reserved = Column(Integer, default=0)
     general_beds_total = Column(Integer, default=50)
     general_beds_occupied = Column(Integer, default=40)
     ventilators_total = Column(Integer, default=5)
     ventilators_occupied = Column(Integer, default=4)
+    ventilators_reserved = Column(Integer, default=0)
     oxygen_available = Column(Boolean, default=True)
     blood_units_available = Column(Integer, default=15)
     emergency_doctors_available = Column(Integer, default=2)
@@ -90,11 +204,11 @@ class HospitalResource(Base):
 
     @property
     def icu_available(self):
-        return max(0, self.icu_total - self.icu_occupied)
+        return max(0, (self.icu_total or 0) - (self.icu_occupied or 0) - (self.icu_reserved or 0))
 
     @property
     def ventilators_available(self):
-        return max(0, self.ventilators_total - self.ventilators_occupied)
+        return max(0, (self.ventilators_total or 0) - (self.ventilators_occupied or 0) - (self.ventilators_reserved or 0))
 
     @property
     def general_beds_available(self):
@@ -119,6 +233,7 @@ class Patient(Base):
     age = Column(Integer, nullable=False)
     gender = Column(String(20), nullable=False)
     contact_number = Column(String(20), nullable=True)
+    abha_id = Column(String(30), nullable=True)
     medical_history = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
@@ -132,7 +247,7 @@ class Referral(Base):
     origin_doctor_id = Column(String(36), ForeignKey("users.id"), nullable=True)
     assigned_hospital_id = Column(String(36), ForeignKey("hospitals.id"), nullable=True)
     assigned_ambulance_id = Column(String(36), ForeignKey("ambulances.id"), nullable=True)
-    status = Column(Enum(ReferralStatus), default=ReferralStatus.PENDING)
+    status = Column(Enum(ReferralStatus, native_enum=False, length=32), default=ReferralStatus.PENDING)
     emergency_type = Column(String(100), nullable=False)
     priority = Column(String(20), default="CRITICAL")
     symptoms = Column(Text, nullable=False)
@@ -140,14 +255,34 @@ class Referral(Base):
     heart_rate = Column(Integer, nullable=True)
     blood_pressure = Column(String(20), nullable=True)
     notes = Column(Text, nullable=True)
+    outcome_status = Column(String(40), nullable=True)
+    outcome_notes = Column(Text, nullable=True)
+    feedback_rating = Column(Integer, nullable=True)
+    completed_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
     requirements = relationship("ReferralRequirement", back_populates="referral", uselist=False)
+    attachments = relationship("ReferralAttachment", back_populates="referral")
     patient = relationship("Patient")
     phc = relationship("PHCCenter")
     hospital = relationship("Hospital")
     ambulance = relationship("Ambulance")
+
+
+class ReferralAttachment(Base):
+    __tablename__ = "referral_attachments"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    referral_id = Column(String(36), ForeignKey("referrals.id"), nullable=False, index=True)
+    file_name = Column(String(255), nullable=False)
+    content_type = Column(String(100), nullable=False)
+    file_size = Column(Integer, nullable=False)
+    data_base64 = Column(Text, nullable=False)
+    uploaded_by_user_id = Column(String(36), ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    referral = relationship("Referral", back_populates="attachments")
 
 class ReferralRequirement(Base):
     __tablename__ = "referral_requirements"
@@ -169,8 +304,19 @@ class Ambulance(Base):
     vehicle_number = Column(String(50), unique=True, nullable=False)
     driver_name = Column(String(150), nullable=False)
     driver_phone = Column(String(20), nullable=False)
+    ambulance_type = Column(String(20), default="ALS") # ALS (Advanced Life Support) / BLS (Basic Life Support)
+    has_ventilator = Column(Boolean, default=True)
+    has_oxygen_cylinder = Column(Boolean, default=True)
+    has_cardiac_monitor = Column(Boolean, default=True)
+    has_defibrillator = Column(Boolean, default=True)
+    home_hospital_id = Column(String(36), ForeignKey("hospitals.id"), nullable=True)
     current_latitude = Column(Float, nullable=False)
     current_longitude = Column(Float, nullable=False)
+    last_speed = Column(Float, default=0.0)
+    last_heading = Column(Float, default=0.0)
+    last_accuracy = Column(Float, nullable=True)
+    last_location_at = Column(DateTime, nullable=True)
+    connection_status = Column(String(30), default="OFFLINE")
     is_available = Column(Boolean, default=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
@@ -183,6 +329,8 @@ class AmbulanceLocation(Base):
     longitude = Column(Float, nullable=False)
     speed = Column(Float, default=0.0)
     heading = Column(Float, default=0.0)
+    accuracy = Column(Float, nullable=True)
+    is_simulated = Column(Boolean, default=False)
     timestamp = Column(DateTime, default=datetime.utcnow)
 
 class ReroutingDecision(Base):
@@ -197,6 +345,12 @@ class ReroutingDecision(Base):
     reason = Column(Text, nullable=False)
     current_hospital_eta = Column(Integer, nullable=True)
     recommended_hospital_eta = Column(Integer, nullable=True)
+    approval_status = Column(String(30), default="PENDING_APPROVAL")
+    hospital_confirmed = Column(Boolean, default=False)
+    approved_by_user_id = Column(String(36), nullable=True)
+    confirmed_by_hospital_user_id = Column(String(36), nullable=True)
+    rejection_reason = Column(Text, nullable=True)
+    resolved_at = Column(DateTime, nullable=True)
     timestamp = Column(DateTime, default=datetime.utcnow)
 
 class ReferralEvent(Base):

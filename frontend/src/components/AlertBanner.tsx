@@ -1,5 +1,6 @@
 import React from 'react';
-import { AlertTriangle, AlertCircle, CheckCircle, Info } from 'lucide-react';
+import { AlertTriangle, AlertCircle, CheckCircle2, Info } from 'lucide-react';
+import { Button } from './ui/Button';
 
 interface Props {
   type: 'error' | 'warning' | 'info' | 'success';
@@ -7,34 +8,48 @@ interface Props {
   message: string;
   actionText?: string;
   onAction?: () => void;
+  secondaryActionText?: string;
+  onSecondaryAction?: () => void;
 }
 
-export const AlertBanner: React.FC<Props> = ({ type, title, message, actionText, onAction }) => {
+export const AlertBanner: React.FC<Props> = ({
+  type,
+  title,
+  message,
+  actionText,
+  onAction,
+  secondaryActionText,
+  onSecondaryAction,
+}) => {
   const getStyles = () => {
     switch (type) {
       case 'error':
         return {
-          bg: 'bg-rose-50 border-rose-200 text-rose-900',
-          icon: <AlertTriangle className="h-5 w-5 text-rose-600 mt-0.5" />,
-          btn: 'bg-rose-600 hover:bg-rose-700 text-white'
+          box: 'bg-red-50 border-red-200 border-l-4 border-l-[#DC2626]',
+          title: 'text-[#991B1B]',
+          icon: <AlertTriangle className="h-5 w-5 text-[#DC2626] shrink-0 mt-0.5" />,
+          btnVariant: 'danger' as const,
         };
       case 'warning':
         return {
-          bg: 'bg-amber-50 border-amber-200 text-amber-900',
-          icon: <AlertCircle className="h-5 w-5 text-amber-600 mt-0.5" />,
-          btn: 'bg-amber-600 hover:bg-amber-700 text-white'
+          box: 'bg-amber-50 border-amber-200 border-l-4 border-l-[#D97706]',
+          title: 'text-[#92400E]',
+          icon: <AlertCircle className="h-5 w-5 text-[#D97706] shrink-0 mt-0.5" />,
+          btnVariant: 'warning' as const,
         };
       case 'success':
         return {
-          bg: 'bg-emerald-50 border-emerald-200 text-emerald-900',
-          icon: <CheckCircle className="h-5 w-5 text-emerald-600 mt-0.5" />,
-          btn: 'bg-emerald-600 hover:bg-emerald-700 text-white'
+          box: 'bg-green-50 border-green-200 border-l-4 border-l-[#16A34A]',
+          title: 'text-[#166534]',
+          icon: <CheckCircle2 className="h-5 w-5 text-[#16A34A] shrink-0 mt-0.5" />,
+          btnVariant: 'success' as const,
         };
       default:
         return {
-          bg: 'bg-sky-50 border-sky-200 text-sky-900',
-          icon: <Info className="h-5 w-5 text-sky-600 mt-0.5" />,
-          btn: 'bg-sky-600 hover:bg-sky-700 text-white'
+          box: 'bg-blue-50 border-blue-200 border-l-4 border-l-[#2563EB]',
+          title: 'text-[#1E40AF]',
+          icon: <Info className="h-5 w-5 text-[#2563EB] shrink-0 mt-0.5" />,
+          btnVariant: 'primary' as const,
         };
     }
   };
@@ -42,20 +57,28 @@ export const AlertBanner: React.FC<Props> = ({ type, title, message, actionText,
   const style = getStyles();
 
   return (
-    <div className={`p-4 rounded-xl border shadow-sm ${style.bg} transition-all`}>
-      <div className="flex items-start space-x-3">
-        {style.icon}
-        <div className="flex-1">
-          <h4 className="font-semibold text-sm">{title}</h4>
-          <p className="text-xs text-slate-700 mt-0.5 leading-relaxed">{message}</p>
+    <div role="alert" className={`p-4 rounded-lg border ${style.box}`}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-start gap-3 flex-1 min-w-[240px]">
+          {style.icon}
+          <div>
+            <h4 className={`font-semibold text-base ${style.title}`}>{title}</h4>
+            <p className="text-[15px] text-[#1E293B] mt-1 leading-relaxed">{message}</p>
+          </div>
         </div>
-        {actionText && onAction && (
-          <button
-            onClick={onAction}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold shadow-sm transition ${style.btn}`}
-          >
-            {actionText}
-          </button>
+        {(actionText || secondaryActionText) && (
+          <div className="flex items-center gap-2 shrink-0">
+            {secondaryActionText && onSecondaryAction && (
+              <Button variant="secondary" size="sm" onClick={onSecondaryAction}>
+                {secondaryActionText}
+              </Button>
+            )}
+            {actionText && onAction && (
+              <Button variant={style.btnVariant} size="sm" onClick={onAction}>
+                {actionText}
+              </Button>
+            )}
+          </div>
         )}
       </div>
     </div>

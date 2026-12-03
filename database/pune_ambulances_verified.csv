@@ -1,0 +1,16 @@
+id,vehicle_number,driver_name,driver_phone,ambulance_type,has_ventilator,has_oxygen_cylinder,has_cardiac_monitor,has_defibrillator,home_hospital_name,latitude,longitude,username
+amb-1001,MH-12-AM-1001,Ramesh Pawar,+91 98220 11223,ALS,true,true,true,true,Sassoon Hospital,18.525143,73.869566,driver1
+amb-1002,MH-12-AM-1002,Suresh Patil,+91 98220 44556,ALS,true,true,true,true,Yashwantrao Chavan Memorial Hospital,18.622033,73.821162,driver2
+amb-1003,MH-12-AM-1003,Vijay Shinde,+91 98220 77889,BLS,false,true,true,true,Sassoon Hospital,18.761099,74.209529,driver3
+amb-1004,MH-12-AM-1004,Mahesh Kulkarni,+91 98221 10201,ALS,true,true,true,true,Deenanath Mangeshkar Hospital,18.501854,73.832798,driver4
+amb-1005,MH-12-AM-1005,Ganesh Jadhav,+91 98221 10202,ALS,true,true,true,true,Noble Hospital,18.504906,73.92714,driver5
+amb-1006,MH-12-AM-1006,Pravin Deshmukh,+91 98221 10203,ICU,true,true,true,true,Bharati Vidyapeeth Dental College and Hospital,18.457239,73.855026,driver6
+amb-1007,MH-12-AM-1007,Anil More,+91 98221 10204,ALS,true,true,true,true,Jupiter Hospital,18.565664,73.786009,driver7
+amb-1008,MH-12-AM-1008,Sachin Chavan,+91 98221 10205,ALS,true,true,true,true,ADITYA BIRLA MULTISPECIALITY HOSPITAL,18.608121,73.800842,driver8
+amb-1009,MH-12-AM-1009,Deepak Gaikwad,+91 98221 10206,BLS,false,true,true,true,Aundh Hospital,18.855538,73.886395,driver9
+amb-1010,MH-12-AM-1010,Santosh Kale,+91 98221 10207,BLS,false,true,true,true,Rural Hospital Junnar,19.202773,73.877824,driver10
+amb-1011,MH-12-AM-1011,Rahul Bhosale,+91 98221 10208,ALS,true,true,true,true,"Silver Jubilee Sub District Hospital, Baramati",18.151961,74.575236,driver11
+amb-1012,MH-12-AM-1012,Nitin Thorat,+91 98221 10209,BLS,false,true,true,true,Sub District Hospital Bhor,18.143912,73.852006,driver12
+amb-1013,MH-12-AM-1013,Manoj Jagtap,+91 98221 10210,BLS,false,true,true,true,"Rural Hospital, Saswad",18.347159,74.030703,driver13
+amb-1014,MH-12-AM-1014,Kiran Mane,+91 98221 10211,ALS,true,true,true,true,"Manipal Hospital, Pune",18.540924,73.935679,driver14
+amb-1015,MH-12-AM-1015,Vinod Pawar,+91 98221 10212,ALS,true,true,true,true,Lokmanya Hospital,18.656179,73.773196,driver15

@@ -17,6 +17,13 @@ ENV/
 .env
 .env.local
 
+# Local DB files, OSRM maps, and backups
+*.db
+*.sqlite
+*.sqlite3
+osrm_data/
+backups/
+
 # IDE & OS files
 .vscode/
 .idea/

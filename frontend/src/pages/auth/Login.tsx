@@ -1,23 +1,41 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import {
+  Activity,
+  Lock,
+  User as UserIcon,
+  Eye,
+  EyeOff,
+  ArrowRight,
+  ChevronDown,
+  ChevronUp,
+  ShieldCheck,
+} from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
-import { Activity, Lock, User as UserIcon, Shield, ArrowRight } from 'lucide-react';
+import { Button } from '../../components/ui/Button';
 
 export const Login: React.FC = () => {
-  const [username, setUsername] = useState('phc_doctor1');
-  const [password, setPassword] = useState('doctor123');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(true);
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [showDemoDrawer, setShowDemoDrawer] = useState(false);
+
   const { login } = useAuth();
   const navigate = useNavigate();
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    if (!username.trim() || !password) {
+      setError('Please enter both your username and password.');
+      return;
+    }
     setLoading(true);
     try {
-      const user = await login(username, password);
-      // Redirect based on role
+      const user = await login(username.trim(), password, rememberMe);
       switch (user.role) {
         case 'PHC_DOCTOR':
           navigate('/phc');
@@ -35,136 +53,249 @@ export const Login: React.FC = () => {
           break;
       }
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Invalid username or password');
+      setError(
+        err?.response?.data?.detail ||
+          'Authentication failed. Please check your credentials and try again.'
+      );
     } finally {
       setLoading(false);
     }
   };
 
-  const setDemoAccount = (u: string, p: string) => {
+  const applyDemoCredential = (u: string, p: string) => {
     setUsername(u);
     setPassword(p);
+    setError('');
   };
 
-  return (
-    <div className="min-h-screen bg-slate-950 flex flex-col justify-center py-12 sm:px-6 lg:px-8 text-white relative overflow-hidden">
-      {/* Background Graphic Accents */}
-      <div className="absolute top-0 left-1/4 w-96 h-96 bg-rose-600/10 rounded-full blur-3xl pointer-events-none"></div>
-      <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-sky-600/10 rounded-full blur-3xl pointer-events-none"></div>
+  const demoPresetsEnabled =
+    import.meta.env.VITE_ENABLE_DEMO_PRESETS !== 'false';
 
-      <div className="sm:mx-auto sm:w-full sm:max-w-md relative z-10">
-        <div className="flex justify-center mb-3">
-          <div className="p-3 bg-rose-600 rounded-2xl shadow-xl shadow-rose-600/30">
-            <Activity className="h-10 w-10 text-white" />
+  return (
+    <div className="min-h-screen bg-[#F5F7FA] flex items-stretch">
+      <div className="w-full grid grid-cols-1 lg:grid-cols-12 min-h-screen">
+        {/* LEFT SECTION: Real Clinical Photography + Subtle Navy Overlay */}
+        <div className="lg:col-span-6 xl:col-span-7 relative bg-[#16324F] text-white flex flex-col justify-between overflow-hidden min-h-[300px] lg:min-h-screen">
+          <img
+            src="/images/login-doctor.jpg"
+            alt="Hospital physicians reviewing emergency patient care at bedside"
+            className="absolute inset-0 w-full h-full object-cover object-center"
+          />
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                'linear-gradient(180deg, rgba(22, 50, 79, 0.72) 0%, rgba(22, 50, 79, 0.58) 45%, rgba(16, 37, 59, 0.92) 100%)',
+            }}
+          />
+
+          {/* Top Identity Strip */}
+          <div className="relative z-10 p-6 sm:p-10 flex items-center gap-3">
+            <div className="h-11 w-11 rounded-lg bg-[#0D9488] flex items-center justify-center shadow-sm shrink-0">
+              <Activity className="h-6 w-6 text-white" />
+            </div>
+            <div>
+              <div className="text-xl font-semibold tracking-tight text-white">RuralCare</div>
+              <div className="text-sm text-slate-200">Emergency Care Network</div>
+            </div>
+          </div>
+
+          {/* Bottom Clinical Value Statement */}
+          <div className="relative z-10 p-6 sm:p-10 lg:p-12 max-w-2xl space-y-4">
+            <p className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 border border-white/25 text-sm font-medium text-white">
+              <ShieldCheck className="h-4 w-4 text-[#5EEAD4]" />
+              Verified Healthcare Coordination Platform
+            </p>
+            <h1 className="text-[clamp(1.625rem,2.4vw,2.25rem)] font-semibold leading-tight text-white">
+              AI-Powered Predictive Rural Hospital Referral System
+            </h1>
+            <p className="text-lg font-medium text-[#99F6E4]">
+              “Connecting rural healthcare with timely emergency response.”
+            </p>
+            <p className="text-base text-slate-200 leading-relaxed">
+              RuralCare connects Primary Health Centres, tertiary hospitals, and field ambulance units through live bed telemetry, road-time routing, and coordinated emergency dispatch.
+            </p>
           </div>
         </div>
-        <h2 className="text-center text-3xl font-extrabold tracking-tight text-slate-100">
-          RuralCare
-        </h2>
-        <p className="mt-1 text-center text-sm text-slate-400">
-          AI-Powered Predictive Rural Hospital Referral System
-        </p>
-      </div>
 
-      <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md relative z-10">
-        <div className="bg-slate-900/90 backdrop-blur-md py-8 px-4 shadow-2xl rounded-2xl border border-slate-800 sm:px-10">
-          
-          {error && (
-            <div className="mb-4 p-3 bg-rose-500/20 border border-rose-500/40 text-rose-300 rounded-xl text-xs font-semibold text-center">
-              {error}
-            </div>
-          )}
-
-          <form className="space-y-5" onSubmit={handleLogin}>
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300">
-                Username
-              </label>
-              <div className="mt-1 relative rounded-xl shadow-sm">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500">
-                  <UserIcon className="h-4 w-4" />
+        {/* RIGHT SECTION: Clean Clinical Sign-In Panel */}
+        <div className="lg:col-span-6 xl:col-span-5 bg-[#F5F7FA] flex items-center justify-center p-6 sm:p-10 lg:p-12">
+          <div className="w-full max-w-md bg-white border border-[#E2E8F0] rounded-lg shadow-sm p-6 sm:p-8 space-y-6">
+            <div className="space-y-2">
+              <div className="flex items-center gap-2.5 lg:hidden mb-2">
+                <div className="h-9 w-9 rounded-lg bg-[#16324F] flex items-center justify-center">
+                  <Activity className="h-5 w-5 text-white" />
                 </div>
-                <input
-                  type="text"
-                  required
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  className="block w-full pl-10 pr-3 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
-                  placeholder="Enter your username"
-                />
+                <span className="text-lg font-semibold text-[#16324F]">RuralCare</span>
               </div>
+              <h2 className="typo-page-title">Welcome Back</h2>
+              <p className="text-base text-[#64748B] leading-relaxed">
+                Sign in with your authorized healthcare facility or ambulance operator account.
+              </p>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300">
-                Password
-              </label>
-              <div className="mt-1 relative rounded-xl shadow-sm">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500">
-                  <Lock className="h-4 w-4" />
+            {error && (
+              <div
+                role="alert"
+                className="p-3.5 rounded-md bg-red-50 border border-red-200 text-sm font-medium text-[#DC2626]"
+              >
+                {error}
+              </div>
+            )}
+
+            <form className="space-y-5" onSubmit={handleLogin} noValidate>
+              <div>
+                <label
+                  htmlFor="login-username"
+                  className="block text-[15px] font-medium text-[#1E293B] mb-1.5"
+                >
+                  Username
+                </label>
+                <div className="relative">
+                  <UserIcon className="h-5 w-5 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    id="login-username"
+                    type="text"
+                    autoComplete="username"
+                    required
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder="Enter your username"
+                    className="w-full h-11 pl-11 pr-3.5 bg-white border border-[#E2E8F0] rounded-md text-base text-[#1E293B] placeholder-[#64748B]/75 focus:outline-none focus:ring-2 focus:ring-[#0D9488]/30 focus:border-[#0D9488]"
+                  />
                 </div>
-                <input
-                  type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="block w-full pl-10 pr-3 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
-                  placeholder="Enter your password"
-                />
               </div>
-            </div>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full flex justify-center items-center gap-2 py-3 px-4 border border-transparent rounded-xl shadow-lg text-sm font-bold text-white bg-rose-600 hover:bg-rose-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-rose-500 transition"
-            >
-              {loading ? 'Authenticating...' : 'Sign In'}
-              <ArrowRight className="h-4 w-4" />
-            </button>
-          </form>
+              <div>
+                <label
+                  htmlFor="login-password"
+                  className="block text-[15px] font-medium text-[#1E293B] mb-1.5"
+                >
+                  Password
+                </label>
+                <div className="relative">
+                  <Lock className="h-5 w-5 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    id="login-password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter your password"
+                    className="w-full h-11 pl-11 pr-11 bg-white border border-[#E2E8F0] rounded-md text-base text-[#1E293B] placeholder-[#64748B]/75 focus:outline-none focus:ring-2 focus:ring-[#0D9488]/30 focus:border-[#0D9488]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-[#64748B] hover:text-[#1E293B]"
+                  >
+                    {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                  </button>
+                </div>
+              </div>
 
-          {/* Quick Preset Accounts for System Demo */}
-          <div className="mt-6 pt-6 border-t border-slate-800">
-            <p className="text-[11px] uppercase font-bold text-slate-400 tracking-wider mb-2">
-              Preset Demo Actor Accounts:
-            </p>
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <button
-                type="button"
-                onClick={() => setDemoAccount('phc_doctor1', 'doctor123')}
-                className="p-2 bg-slate-800 hover:bg-slate-700 rounded-lg text-left text-slate-300 border border-slate-700/60"
+              <div className="flex items-center justify-between">
+                <label className="inline-flex items-center gap-2.5 cursor-pointer text-[15px] text-[#1E293B]">
+                  <input
+                    type="checkbox"
+                    checked={rememberMe}
+                    onChange={(e) => setRememberMe(e.target.checked)}
+                    className="h-4 w-4 rounded border-[#E2E8F0] text-[#0D9488] focus:ring-[#0D9488]"
+                  />
+                  <span>Remember me on this device</span>
+                </label>
+              </div>
+
+              <Button
+                type="submit"
+                variant="primary"
+                size="lg"
+                loading={loading}
+                className="w-full"
+                rightIcon={<ArrowRight className="h-5 w-5" />}
               >
-                <div className="font-semibold text-white">PHC Doctor</div>
-                <div className="text-[10px] text-slate-400">Dr. Anil (Shirur)</div>
-              </button>
-              <button
-                type="button"
-                onClick={() => setDemoAccount('hosp_admin1', 'hosp123')}
-                className="p-2 bg-slate-800 hover:bg-slate-700 rounded-lg text-left text-slate-300 border border-slate-700/60"
-              >
-                <div className="font-semibold text-white">Hospital A Admin</div>
-                <div className="text-[10px] text-slate-400">Sassoon Hospital</div>
-              </button>
-              <button
-                type="button"
-                onClick={() => setDemoAccount('driver1', 'driver123')}
-                className="p-2 bg-slate-800 hover:bg-slate-700 rounded-lg text-left text-slate-300 border border-slate-700/60"
-              >
-                <div className="font-semibold text-white">Ambulance Driver</div>
-                <div className="text-[10px] text-slate-400">MH-12-AM-1001</div>
-              </button>
-              <button
-                type="button"
-                onClick={() => setDemoAccount('command1', 'command123')}
-                className="p-2 bg-slate-800 hover:bg-slate-700 rounded-lg text-left text-slate-300 border border-slate-700/60"
-              >
-                <div className="font-semibold text-white">Command Centre</div>
-                <div className="text-[10px] text-slate-400">Network Overview</div>
-              </button>
-            </div>
+                {loading ? 'Signing in...' : 'Sign In'}
+              </Button>
+            </form>
+
+            {demoPresetsEnabled && (
+              <div className="pt-4 border-t border-[#E2E8F0]">
+                <button
+                  type="button"
+                  onClick={() => setShowDemoDrawer((v) => !v)}
+                  className="w-full flex items-center justify-between text-sm font-medium text-[#64748B] hover:text-[#1E293B]"
+                >
+                  <span>Pilot / Test Accounts (Non-Production)</span>
+                  {showDemoDrawer ? (
+                    <ChevronUp className="h-4 w-4" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4" />
+                  )}
+                </button>
+
+                {showDemoDrawer && (
+                  <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-sm">
+                    {[
+                      {
+                        role: 'PHC Doctor',
+                        sub: 'Shirur PHC (phc_shirur)',
+                        u: 'phc_shirur',
+                        p: 'ShirurDoctor@2026',
+                      },
+                      {
+                        role: 'Hospital ER Staff',
+                        sub: 'Sassoon Hospital (hosp_sassoon_1)',
+                        u: 'hosp_sassoon_1',
+                        p: 'Sassoon@2026Secure',
+                      },
+                      {
+                        role: 'Ambulance Operator 1',
+                        sub: 'MH-12-AM-1001 (driver1)',
+                        u: 'driver1',
+                        p: 'driver123',
+                      },
+                      {
+                        role: 'Ambulance Operator 2',
+                        sub: 'MH-12-AM-1002 (driver2)',
+                        u: 'driver2',
+                        p: 'driver123',
+                      },
+                      {
+                        role: 'Ambulance Operator 3',
+                        sub: 'MH-12-AM-1003 (driver3)',
+                        u: 'driver3',
+                        p: 'driver123',
+                      },
+                      {
+                        role: 'Command Center',
+                        sub: 'District Ops (command1)',
+                        u: 'command1',
+                        p: 'command123',
+                      },
+                      {
+                        role: 'System Admin',
+                        sub: 'Registry & RBAC (admin)',
+                        u: 'admin',
+                        p: 'admin123',
+                      },
+                    ].map((item) => (
+                      <button
+                        key={item.u}
+                        type="button"
+                        onClick={() => applyDemoCredential(item.u, item.p)}
+                        className="p-2.5 rounded-md border border-[#E2E8F0] bg-[#F5F7FA] hover:border-[#0D9488] text-left transition-colors"
+                      >
+                        <div className="font-semibold text-[#1E293B]">{item.role}</div>
+                        <div className="text-sm text-[#64748B] truncate">{item.sub}</div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
-
         </div>
       </div>
     </div>

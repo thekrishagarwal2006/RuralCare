@@ -1,208 +1,569 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
+import {
+  Activity,
+  Truck,
+  ArrowRight,
+  Clock,
+  CheckCircle2,
+  AlertTriangle,
+  ShieldCheck,
+  XCircle,
+  Boxes,
+  Stethoscope,
+} from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
-import { hospitalApi, referralApi } from '../../services/api';
-import { Hospital, HospitalResource, Referral } from '../../types';
-import { Building2, Activity, BedDouble, AlertOctagon, UserCheck, ArrowRight, Radio, BellRing, RefreshCw } from 'lucide-react';
+import { useWebSocketContext } from '../../contexts/WebSocketContext';
+import { ambulanceApi, hospitalApi, referralApi, reroutingApi } from '../../services/api';
+import { Ambulance, Hospital, HospitalResource, Referral } from '../../types';
+import { matchesReferralSearch } from '../../utils/search';
 import { StatusBadge } from '../../components/StatusBadge';
 import { AlertBanner } from '../../components/AlertBanner';
-import { useWebSocketContext } from '../../contexts/WebSocketContext';
+import {
+  Button,
+  Card,
+  CardHeader,
+  ConfirmDialog,
+  DashboardSkeleton,
+  EmptyState,
+  ErrorState,
+  SearchBar,
+} from '../../components/ui';
+
+const CapacityBar: React.FC<{
+  label: string;
+  available: number;
+  occupied: number;
+  reserved?: number;
+  total: number;
+}> = ({ label, available, occupied, reserved = 0, total }) => {
+  const safeTotal = Math.max(1, total);
+  const occPct = Math.min(100, Math.round((occupied / safeTotal) * 100));
+  const rsvPct = Math.min(100 - occPct, Math.round((reserved / safeTotal) * 100));
+  const statusTone =
+    available <= 0 ? 'text-[#DC2626]' : available <= 2 ? 'text-[#D97706]' : 'text-[#16A34A]';
+
+  return (
+    <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[15px] font-medium text-[#64748B]">{label}</span>
+        <span className={`text-sm font-semibold tabular-nums ${statusTone}`}>
+          {available} available
+        </span>
+      </div>
+
+      <div className="flex items-baseline justify-between tabular-nums gap-2">
+        <span className={`typo-stat ${statusTone}`}>{available}</span>
+        <span className="text-sm text-[#64748B]">
+          Occ: <strong className="text-[#1E293B]">{occupied}</strong>
+          {reserved > 0 ? ` • Rsv: ${reserved}` : ''} / {total}
+        </span>
+      </div>
+
+      <div className="w-full h-2.5 bg-[#F5F7FA] border border-[#E2E8F0] rounded-full overflow-hidden flex">
+        <div className="h-full bg-[#16324F]" style={{ width: `${occPct}%` }} />
+        {rsvPct > 0 && <div className="h-full bg-[#D97706]" style={{ width: `${rsvPct}%` }} />}
+      </div>
+    </div>
+  );
+};
 
 export const HospitalDashboard: React.FC = () => {
   const { user } = useAuth();
-  const { lastEvent } = useWebSocketContext();
+  const { lastEvent, reconnectVersion } = useWebSocketContext();
 
-  const defaultHospId = user?.associated_entity_id || 'hosp-sassoon-01';
-  const [selectedHospId, setSelectedHospId] = useState<string>(defaultHospId);
+  const isHospitalLocked = user?.role === 'HOSPITAL_STAFF' && Boolean(user.associated_entity_id);
+  const [selectedHospId, setSelectedHospId] = useState<string>(user?.associated_entity_id || '');
 
   const [allHospitals, setAllHospitals] = useState<Hospital[]>([]);
   const [hospital, setHospital] = useState<Hospital | null>(null);
   const [resources, setResources] = useState<HospitalResource | null>(null);
   const [incoming, setIncoming] = useState<Referral[]>([]);
+  const [ambTelemetry, setAmbTelemetry] = useState<Record<string, Ambulance>>({});
+  const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [notification, setNotification] = useState<string | null>(null);
+  const [actionBusy, setActionBusy] = useState<string | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<Referral | null>(null);
 
-  const loadHospitalData = async (hId: string) => {
-    try {
-      const hospitalsList = await hospitalApi.getHospitals();
-      setAllHospitals(hospitalsList);
+  const loadHospitalData = useCallback(
+    async (hId?: string) => {
+      try {
+        setError(null);
+        const hospitalsList = await hospitalApi.getHospitals();
+        setAllHospitals(hospitalsList);
 
-      const hospData = await hospitalApi.getHospital(hId);
-      setHospital(hospData);
+        const targetId =
+          isHospitalLocked && user?.associated_entity_id
+            ? user.associated_entity_id
+            : hId || selectedHospId || hospitalsList[0]?.id;
 
-      const resData = await hospitalApi.getResources(hId);
-      setResources(resData);
+        if (!targetId) {
+          setLoading(false);
+          return;
+        }
+        if (targetId !== selectedHospId) {
+          setSelectedHospId(targetId);
+        }
 
-      const incData = await referralApi.getIncomingForHospital(hId);
-      setIncoming(incData);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
+        const [hospData, resData, incData] = await Promise.all([
+          hospitalApi.getHospital(targetId),
+          hospitalApi.getResources(targetId),
+          referralApi.getIncomingForHospital(targetId),
+        ]);
+        setHospital(hospData);
+        setResources(resData);
+        setIncoming(incData);
+
+        const ambIds = Array.from(
+          new Set(incData.map((r) => r.assigned_ambulance_id).filter(Boolean) as string[])
+        );
+        if (ambIds.length > 0) {
+          const ambList = await Promise.all(
+            ambIds.map((aid) => ambulanceApi.getAmbulance(aid).catch(() => null))
+          );
+          const map: Record<string, Ambulance> = {};
+          ambList.forEach((a) => {
+            if (a) map[a.id] = a;
+          });
+          setAmbTelemetry(map);
+        } else {
+          setAmbTelemetry({});
+        }
+      } catch (err: any) {
+        setError(err?.response?.data?.detail || 'Unable to load hospital operations data.');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [isHospitalLocked, user?.associated_entity_id, selectedHospId]
+  );
 
   useEffect(() => {
     loadHospitalData(selectedHospId);
-  }, [user, selectedHospId]);
+  }, [selectedHospId, reconnectVersion, loadHospitalData]);
 
   useEffect(() => {
-    if (lastEvent) {
-      const eventType = lastEvent.event_type;
-      const data = lastEvent.data;
+    if (!lastEvent) return;
+    const { event_type, data } = lastEvent;
 
-      if (eventType === 'REFERRAL_ACCEPTED' || eventType === 'REROUTED_REFERRAL_INCOMING' || eventType === 'REFERRAL_CREATED') {
-        const targetHospName = data.hospital_name || 'Hospital';
-        setNotification(`🚨 REFERRAL DISPATCHED: Ticket ${data.referral_code || 'REF-2026'} assigned to ${targetHospName}!`);
-        setTimeout(() => setNotification(null), 8000);
+    if (
+      event_type === 'AMBULANCE_LOCATION_UPDATED' &&
+      data?.ambulance_id &&
+      ambTelemetry[data.ambulance_id]
+    ) {
+      setAmbTelemetry((prev) => ({
+        ...prev,
+        [data.ambulance_id]: {
+          ...prev[data.ambulance_id],
+          current_latitude: data.latitude,
+          current_longitude: data.longitude,
+          last_speed: data.speed,
+          last_location_at: data.timestamp,
+          connection_status: data.connection_status || 'ONLINE',
+        },
+      }));
+      return;
+    }
 
-        if (data.hospital_id && data.hospital_id !== selectedHospId) {
-          setSelectedHospId(data.hospital_id);
-        }
+    if (
+      [
+        'REFERRAL_ACCEPTED',
+        'REROUTED_REFERRAL_INCOMING',
+        'REFERRAL_CREATED',
+        'HOSPITAL_ACCEPTED',
+      ].includes(event_type)
+    ) {
+      if (
+        !isHospitalLocked ||
+        data?.hospital_id === selectedHospId ||
+        data?.new_hospital_id === selectedHospId
+      ) {
+        setNotification(
+          `Incoming emergency referral ${data?.referral_code || ''} routed to ${
+            data?.new_hospital_name || data?.hospital_name || hospital?.name || 'your ER'
+          }.`
+        );
       }
+    }
+
+    if (event_type !== 'AMBULANCE_LOCATION_UPDATED') {
       loadHospitalData(selectedHospId);
     }
   }, [lastEvent]);
 
+  const freshness = useMemo(() => {
+    if (!resources?.last_updated) return { isStale: true, label: 'No timestamp' };
+    const ageMin = (Date.now() - new Date(resources.last_updated).getTime()) / 60000;
+    return {
+      isStale: ageMin > 15,
+      label: new Date(resources.last_updated).toLocaleString(),
+      ageMin: Math.max(0, Math.round(ageMin)),
+    };
+  }, [resources?.last_updated]);
+
+  const filteredIncoming = useMemo(
+    () => incoming.filter((r) => matchesReferralSearch(r, searchQuery)),
+    [incoming, searchQuery]
+  );
+
+  const pendingRequests = useMemo(
+    () => incoming.filter((r) => ['PENDING', 'HOSPITAL_ACCEPTED', 'REROUTING'].includes(r.status)),
+    [incoming]
+  );
+
+  const activeEnRoute = useMemo(
+    () =>
+      incoming.filter((r) =>
+        [
+          'ACCEPTED',
+          'AMBULANCE_ASSIGNED',
+          'IN_TRANSIT',
+          'AT_RISK',
+          'ARRIVED',
+          'CONNECTION_LOST',
+        ].includes(r.status)
+      ),
+    [incoming]
+  );
+
+  const handleConfirmIntake = async (ref: Referral) => {
+    setActionBusy(ref.id);
+    try {
+      if (ref.status === 'REROUTING') {
+        await reroutingApi.confirmHospital(ref.id);
+      } else {
+        await referralApi.hospitalDecision(ref.id, 'ACCEPT');
+      }
+      await loadHospitalData(selectedHospId);
+    } catch (e: any) {
+      alert(e?.response?.data?.detail || 'Failed to confirm readiness');
+    } finally {
+      setActionBusy(null);
+    }
+  };
+
+  const handleRejectConfirmed = async () => {
+    if (!rejectTarget) return;
+    setActionBusy(rejectTarget.id);
+    try {
+      await referralApi.hospitalDecision(
+        rejectTarget.id,
+        'REJECT',
+        'ER capacity unavailable on arrival check'
+      );
+      setRejectTarget(null);
+      await loadHospitalData(selectedHospId);
+    } catch (e: any) {
+      alert(e?.response?.data?.detail || 'Failed to decline referral');
+    } finally {
+      setActionBusy(null);
+    }
+  };
+
   if (loading) {
-    return <div className="p-8 text-center text-slate-500">Loading Hospital Portal...</div>;
+    return (
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6">
+        <DashboardSkeleton />
+      </div>
+    );
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-      
-      {/* Toast Notification for New Incoming Referral */}
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+      {error && <ErrorState message={error} onRetry={() => loadHospitalData(selectedHospId)} />}
+
       {notification && (
         <AlertBanner
-          type="success"
-          title="⚡ REAL-TIME HOSPITAL DISPATCH NOTIFICATION"
+          type="info"
+          title="Incoming Emergency Referral Alert"
           message={notification}
+          actionText="Acknowledge"
+          onAction={() => setNotification(null)}
         />
       )}
 
-      {/* Hospital Portal Header & Selector */}
-      <div className="bg-slate-900 text-white rounded-2xl p-6 shadow-xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="text-xs uppercase font-bold tracking-widest text-rose-400 bg-rose-500/20 px-3 py-1 rounded-full border border-rose-500/30">
-              Hospital Management Portal
+      {/* Facility Header */}
+      <Card padding="md" className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="text-sm font-semibold text-[#16324F] bg-[#EEF3F8] border border-[#D9E3EE] px-2.5 py-0.5 rounded">
+              Hospital Operations
             </span>
+            {hospital?.tier && (
+              <span className="text-sm text-[#64748B]">
+                {hospital.tier} • {hospital.city || hospital.district}
+              </span>
+            )}
+            <span
+              className={`inline-flex items-center gap-1.5 text-sm font-medium px-2.5 py-0.5 rounded border ${
+                freshness.isStale
+                  ? 'bg-amber-50 text-[#D97706] border-amber-200'
+                  : 'bg-green-50 text-[#16A34A] border-green-200'
+              }`}
+            >
+              <Clock className="h-3.5 w-3.5" />
+              {freshness.isStale
+                ? `Resource data stale (${freshness.ageMin ?? '--'}m ago)`
+                : 'Resource telemetry current'}
+            </span>
+          </div>
+          <h2 className="typo-section-title">{hospital?.name || 'Hospital'}</h2>
+          <p className="text-sm text-[#64748B]">Last inventory update: {freshness.label}</p>
+        </div>
 
-            {/* Hospital Selector Toggle */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          {!isHospitalLocked && (
             <select
               value={selectedHospId}
               onChange={(e) => setSelectedHospId(e.target.value)}
-              className="bg-slate-800 text-xs text-sky-300 font-bold px-3 py-1.5 rounded-xl border border-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer"
+              className="h-11 px-3.5 bg-white border border-[#E2E8F0] rounded-lg text-[15px] font-medium text-[#1E293B]"
             >
-              {allHospitals.map(h => (
-                <option key={h.id} value={h.id}>🏥 Switch View: {h.name}</option>
+              {allHospitals.map((h) => (
+                <option key={h.id} value={h.id}>
+                  {h.name}
+                </option>
               ))}
             </select>
-          </div>
-
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">{hospital?.name || 'Sassoon General Hospital'}</h1>
-          <p className="text-xs text-slate-300">
-            District: {hospital?.district} • Tier: {hospital?.tier} • Sub-second WebSocket Live Feed Connected
-          </p>
-        </div>
-
-        <Link
-          to="/hospital/resources"
-          className="bg-rose-600 hover:bg-rose-700 text-white font-bold py-3 px-6 rounded-xl shadow-lg hover:shadow-rose-600/30 transition flex items-center gap-2 whitespace-nowrap"
-        >
-          <Activity className="h-5 w-5" />
-          Update Resource Inventory
-        </Link>
-      </div>
-
-      {/* Live Resources Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-        
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-2">
-          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">ICU Beds</p>
-          <div className="flex justify-between items-baseline">
-            <span className={`text-3xl font-extrabold ${resources && resources.icu_available > 0 ? "text-emerald-600" : "text-rose-600 font-extrabold"}`}>
-              {resources?.icu_available}
-            </span>
-            <span className="text-xs text-slate-400">Total: {resources?.icu_total}</span>
-          </div>
-          <p className="text-[11px] text-slate-500">Occupied: {resources?.icu_occupied}</p>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-2">
-          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Ventilators</p>
-          <div className="flex justify-between items-baseline">
-            <span className="text-3xl font-extrabold text-emerald-600">
-              {resources?.ventilators_available}
-            </span>
-            <span className="text-xs text-slate-400">Total: {resources?.ventilators_total}</span>
-          </div>
-          <p className="text-[11px] text-slate-500">Occupied: {resources?.ventilators_occupied}</p>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-2">
-          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Oxygen Status</p>
-          <div className="flex justify-between items-baseline">
-            <span className={`text-2xl font-extrabold ${resources?.oxygen_available ? "text-emerald-600" : "text-rose-600"}`}>
-              {resources?.oxygen_available ? "AVAILABLE" : "DEPLETED"}
-            </span>
-          </div>
-          <p className="text-[11px] text-slate-500">Sub-Second WS Broadcast</p>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-2">
-          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Emergency Doctors</p>
-          <div className="flex justify-between items-baseline">
-            <span className="text-3xl font-extrabold text-sky-600">
-              {resources?.emergency_doctors_available}
-            </span>
-            <span className="text-xs text-slate-400">On Duty</span>
-          </div>
-          <p className="text-[11px] text-slate-500">Specialists: {resources?.specialists_available}</p>
-        </div>
-
-      </div>
-
-      {/* Incoming Referrals Section */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b pb-3">
-          <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-            <Radio className="h-4 w-4 text-rose-600 animate-pulse" />
-            Incoming Emergency Referral Tickets for {hospital?.name}
-          </h2>
-          <Link
-            to={`/hospital/referrals?hospital_id=${selectedHospId}`}
-            className="text-xs font-bold text-sky-600 hover:underline flex items-center gap-1"
-          >
-            View All Referrals →
+          )}
+          <Link to={`/hospital/resources?hospital_id=${selectedHospId}`}>
+            <Button variant="primary" size="md" leftIcon={<Boxes className="h-4 w-4" />}>
+              Update Resources
+            </Button>
           </Link>
         </div>
+      </Card>
 
-        {incoming.length === 0 ? (
-          <p className="text-xs text-slate-500 py-6 italic text-center">No active incoming referrals assigned to {hospital?.name}.</p>
-        ) : (
-          <div className="divide-y divide-slate-100">
-            {incoming.map((ref) => (
-              <div key={ref.id} className="py-3 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-extrabold text-slate-900 text-sm">{ref.referral_code}</span>
-                    <StatusBadge status={ref.status} />
-                  </div>
-                  <p className="text-xs text-slate-600 font-medium mt-0.5">Emergency: {ref.emergency_type} • SpO2: {ref.spo2}%</p>
-                </div>
-                <Link
-                  to={`/hospital/referrals?hospital_id=${selectedHospId}&ticket_id=${ref.id}`}
-                  className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition whitespace-nowrap shadow-sm"
-                >
-                  Manage Ticket
-                </Link>
-              </div>
-            ))}
+      {/* Resource Progress Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <CapacityBar
+          label="ICU Beds"
+          available={resources?.icu_available ?? 0}
+          occupied={resources?.icu_occupied ?? 0}
+          reserved={resources?.icu_reserved ?? 0}
+          total={resources?.icu_total ?? 0}
+        />
+        <CapacityBar
+          label="General Ward Beds"
+          available={resources?.general_beds_available ?? 0}
+          occupied={resources?.general_beds_occupied ?? 0}
+          total={resources?.general_beds_total ?? 0}
+        />
+        <CapacityBar
+          label="Ventilators"
+          available={resources?.ventilators_available ?? 0}
+          occupied={resources?.ventilators_occupied ?? 0}
+          reserved={resources?.ventilators_reserved ?? 0}
+          total={resources?.ventilators_total ?? 0}
+        />
+        <Card padding="md" className="space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-[15px] font-medium text-[#64748B]">Oxygen &amp; Staffing</span>
+            <Stethoscope className="h-5 w-5 text-[#0D9488]" />
           </div>
-        )}
+          <div className="flex items-center justify-between text-sm">
+            <span className="text-[#64748B]">Oxygen Supply</span>
+            <span
+              className={`inline-flex items-center gap-1.5 font-semibold px-2.5 py-0.5 rounded border ${
+                resources?.oxygen_available
+                  ? 'bg-green-50 text-[#16A34A] border-green-200'
+                  : 'bg-red-50 text-[#DC2626] border-red-200'
+              }`}
+            >
+              {resources?.oxygen_available ? (
+                <CheckCircle2 className="h-3.5 w-3.5" />
+              ) : (
+                <AlertTriangle className="h-3.5 w-3.5" />
+              )}
+              {resources?.oxygen_available ? 'Available' : 'Depleted'}
+            </span>
+          </div>
+          <div className="flex items-center justify-between text-sm tabular-nums pt-2 border-t border-[#E2E8F0]">
+            <span className="text-[#64748B]">Emergency Doctors</span>
+            <strong className="text-[#1E293B] text-base">
+              {resources?.emergency_doctors_available ?? 0} on duty
+            </strong>
+          </div>
+          <div className="flex items-center justify-between text-sm tabular-nums">
+            <span className="text-[#64748B]">Specialists</span>
+            <strong className="text-[#1E293B] text-base">
+              {resources?.specialists_available ?? 0} on call
+            </strong>
+          </div>
+        </Card>
       </div>
 
+      {/* Incoming Referrals & Ambulances */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <Card className="lg:col-span-7">
+          <CardHeader
+            title={`Pending & Incoming Referrals (${filteredIncoming.length})`}
+            subtitle="Confirm ER readiness or manage incoming patient admissions"
+            icon={<Activity className="h-5 w-5 text-[#0D9488]" />}
+            action={
+              <Link
+                to={`/hospital/referrals?hospital_id=${selectedHospId}`}
+                className="text-[15px] font-medium text-[#0D9488] hover:underline inline-flex items-center gap-1"
+              >
+                Open Full Triage <ArrowRight className="h-4 w-4" />
+              </Link>
+            }
+          />
+
+          <div className="mb-4">
+            <SearchBar
+              value={searchQuery}
+              onChange={setSearchQuery}
+              placeholder="Search patient, referral code, or speak..."
+              resultCount={filteredIncoming.length}
+              totalCount={incoming.length}
+            />
+          </div>
+
+          {filteredIncoming.length === 0 ? (
+            <EmptyState
+              title={searchQuery ? 'No referrals match your search' : 'No active referrals assigned'}
+              description={
+                searchQuery
+                  ? `No incoming referrals matched “${searchQuery}”.`
+                  : `No emergency referrals are currently assigned to ${hospital?.name || 'this hospital'}.`
+              }
+            />
+          ) : (
+            <div className="divide-y divide-[#E2E8F0]">
+              {filteredIncoming.map((ref) => {
+                const canConfirm =
+                  ref.status !== 'COMPLETED' &&
+                  ref.status !== 'CANCELLED' &&
+                  ref.status !== 'IN_TRANSIT' &&
+                  ref.status !== 'ARRIVED';
+
+                return (
+                  <div
+                    key={ref.id}
+                    className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="space-y-1.5 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-base text-[#16324F] tabular-nums">
+                          {ref.referral_code}
+                        </span>
+                        <StatusBadge status={ref.status} />
+                        <span className="text-sm font-medium text-[#64748B] tabular-nums">
+                          SpO2 {ref.spo2 ?? '—'}% • HR {ref.heart_rate ?? '—'}
+                        </span>
+                      </div>
+                      <p className="text-base text-[#1E293B]">
+                        <strong>{ref.patient?.name || 'Patient'}</strong> — {ref.emergency_type}
+                      </p>
+                      <p className="text-sm text-[#64748B] line-clamp-1">{ref.symptoms}</p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {canConfirm && (
+                        <Button
+                          variant="teal"
+                          size="sm"
+                          loading={actionBusy === ref.id}
+                          onClick={() => handleConfirmIntake(ref)}
+                          leftIcon={<ShieldCheck className="h-4 w-4" />}
+                        >
+                          Accept
+                        </Button>
+                      )}
+                      {ref.status !== 'COMPLETED' && ref.status !== 'CANCELLED' && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => setRejectTarget(ref)}
+                          leftIcon={<XCircle className="h-4 w-4 text-[#DC2626]" />}
+                        >
+                          Reject
+                        </Button>
+                      )}
+                      <Link
+                        to={`/hospital/referrals?hospital_id=${selectedHospId}&ticket_id=${ref.id}`}
+                      >
+                        <Button variant="secondary" size="sm">
+                          Details
+                        </Button>
+                      </Link>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Card>
+
+        <Card className="lg:col-span-5">
+          <CardHeader
+            title={`Incoming Ambulances (${activeEnRoute.filter((r) => r.assigned_ambulance_id).length})`}
+            subtitle="Real-time GPS telemetry for ambulances en route"
+            icon={<Truck className="h-5 w-5 text-[#16324F]" />}
+          />
+
+          {activeEnRoute.filter((r) => r.assigned_ambulance_id).length === 0 ? (
+            <EmptyState
+              title="No ambulances currently en route"
+              description={
+                pendingRequests.length > 0
+                  ? `${pendingRequests.length} referral(s) awaiting confirmation or dispatch.`
+                  : 'Assigned ambulances appear here once dispatched.'
+              }
+            />
+          ) : (
+            <div className="space-y-3">
+              {activeEnRoute
+                .filter((r) => r.assigned_ambulance_id)
+                .map((ref) => {
+                  const amb = ref.assigned_ambulance_id
+                    ? ambTelemetry[ref.assigned_ambulance_id]
+                    : undefined;
+                  return (
+                    <div
+                      key={ref.id}
+                      className="p-4 rounded-lg border border-[#E2E8F0] bg-[#F5F7FA] space-y-2 text-[15px]"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-[#16324F]">
+                          {amb?.vehicle_number || ref.assigned_ambulance_id}
+                        </span>
+                        <StatusBadge status={ref.status} />
+                      </div>
+                      <p className="text-[#1E293B]">
+                        Ticket <strong>{ref.referral_code}</strong> • {ref.patient?.name || 'Patient'}
+                      </p>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-[#64748B] tabular-nums pt-2 border-t border-[#E2E8F0]">
+                        <span>
+                          Speed: <strong className="text-[#1E293B]">{Math.round(amb?.last_speed ?? 0)} km/h</strong>
+                        </span>
+                        <span>
+                          Link: <strong className="text-[#0D9488]">{amb?.connection_status || 'OFFLINE'}</strong>
+                        </span>
+                        {amb?.last_location_at && (
+                          <span>{new Date(amb.last_location_at).toLocaleTimeString()}</span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+          )}
+        </Card>
+      </div>
+
+      <ConfirmDialog
+        open={Boolean(rejectTarget)}
+        title={`Decline Referral ${rejectTarget?.referral_code}?`}
+        message="Declining this referral immediately alerts the Command Center and PHC doctor to reroute the patient to another hospital."
+        confirmLabel="Decline Referral"
+        tone="danger"
+        loading={actionBusy !== null}
+        onConfirm={handleRejectConfirmed}
+        onCancel={() => setRejectTarget(null)}
+      />
     </div>
   );
 };

@@ -24,16 +24,35 @@ def estimate_eta_minutes(distance_km: float, average_speed_kmh: float = 45.0) ->
     return max(1, minutes)
 
 import logging
+import time
+from typing import Dict, Tuple
 
 logger = logging.getLogger("ruralcare.geo_service")
 
+# Lightweight 30-second quantized route cache to prevent redundant OSRM API calls
+_ROUTE_CACHE: Dict[Tuple[float, float, float, float, bool], Tuple[float, dict]] = {}
+_CACHE_TTL_SECONDS = 30.0
+
+
 async def get_osrm_route(start_lat: float, start_lon: float, end_lat: float, end_lon: float, steps: bool = False):
     """Fetches real road distance, duration, and route polyline from OSRM with local fallback."""
+    cache_key = (
+        round(start_lat, 3),
+        round(start_lon, 3),
+        round(end_lat, 3),
+        round(end_lon, 3),
+        steps,
+    )
+    now = time.monotonic()
+    cached = _ROUTE_CACHE.get(cache_key)
+    if cached and (now - cached[0]) < _CACHE_TTL_SECONDS:
+        return dict(cached[1])
+
     steps_param = "&steps=true" if steps else ""
     url = f"{settings.OSRM_SERVER_URL}/route/v1/driving/{start_lon},{start_lat};{end_lon},{end_lat}?overview=full&geometries=geojson{steps_param}"
-    
+
     try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
+        async with httpx.AsyncClient(timeout=2.5) as client:
             resp = await client.get(url)
             if resp.status_code == 200:
                 data = resp.json()
@@ -43,8 +62,8 @@ async def get_osrm_route(start_lat: float, start_lon: float, end_lat: float, end
                     duration_min = max(1, math.ceil(route["duration"] / 60.0))
                     coordinates = route["geometry"]["coordinates"] # [[lon, lat], ...]
                     polyline = [[coord[1], coord[0]] for coord in coordinates] # [[lat, lon], ...]
-                    
-                    return {
+
+                    result = {
                         "source": "osrm",
                         "distance_km": distance_km,
                         "eta_minutes": duration_min,
@@ -53,13 +72,15 @@ async def get_osrm_route(start_lat: float, start_lon: float, end_lat: float, end
                         "distance_m": round(route.get("distance", 0), 1),
                         "steps": route.get("legs", [{}])[0].get("steps", []) if steps else []
                     }
+                    _ROUTE_CACHE[cache_key] = (now, result)
+                    return dict(result)
     except Exception as e:
         logger.warning(f"[OSRM] Route request failed ({start_lat},{start_lon}) -> ({end_lat},{end_lon}): {e}. Using straight-line fallback.")
 
     dist_km = haversine_distance_km(start_lat, start_lon, end_lat, end_lon)
     eta_min = estimate_eta_minutes(dist_km)
     polyline = [[start_lat, start_lon], [end_lat, end_lon]]
-    return {
+    fallback_res = {
         "source": "fallback",
         "distance_km": dist_km,
         "eta_minutes": eta_min,
@@ -68,3 +89,5 @@ async def get_osrm_route(start_lat: float, start_lon: float, end_lat: float, end
         "distance_m": dist_km * 1000,
         "steps": []
     }
+    _ROUTE_CACHE[cache_key] = (now, fallback_res)
+    return dict(fallback_res)

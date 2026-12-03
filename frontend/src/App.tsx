@@ -3,7 +3,7 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { WebSocketProvider } from './contexts/WebSocketContext';
 
-import { Navbar } from './components/Navbar';
+import { AppShell } from './components/AppShell';
 import { Login } from './pages/auth/Login';
 
 import { PHCDashboard } from './pages/phc/PHCDashboard';
@@ -22,6 +22,7 @@ import { LiveMapPage } from './pages/command/LiveMapPage';
 import { AuditLogPage } from './pages/command/AuditLogPage';
 
 import { AdminDashboard } from './pages/admin/AdminDashboard';
+import { AdminPortal } from './pages/admin/AdminPortal';
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { isAuthenticated } = useAuth();
@@ -32,10 +33,8 @@ const AppRoutes: React.FC = () => {
   const { user } = useAuth();
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
-      <Navbar />
-      <main className="flex-1">
-        <Routes>
+    <AppShell>
+      <Routes>
           <Route path="/login" element={<Login />} />
 
           {/* Protected Routes */}
@@ -71,13 +70,14 @@ const AppRoutes: React.FC = () => {
           <Route path="/command/audit" element={<ProtectedRoute><AuditLogPage /></ProtectedRoute>} />
           <Route path="/audit-logs" element={<ProtectedRoute><AuditLogPage /></ProtectedRoute>} />
 
-          {/* Admin / Demo Simulator Route */}
+          {/* Admin Routes */}
           <Route path="/admin" element={<ProtectedRoute><AdminDashboard /></ProtectedRoute>} />
+          <Route path="/super-admin" element={<ProtectedRoute><AdminPortal /></ProtectedRoute>} />
+          <Route path="/admin/manage" element={<ProtectedRoute><AdminPortal /></ProtectedRoute>} />
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
-      </main>
-    </div>
+    </AppShell>
   );
 };
 

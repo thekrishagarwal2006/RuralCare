@@ -1,0 +1,51 @@
+osm_id,name,state,district,city,suburb,pincode,tier,icu_total,ventilators_total,latitude,longitude
+node/772571829,Sassoon Hospital,Maharashtra,Pune,Pune,Somwar Peth,411001,Tertiary Multi-Specialty,40,20,18.525143,73.869566
+node/7944584984,Ruby Hall Clinic,Maharashtra,Pune,Pune,Somwar Peth,411001,Tertiary Multi-Specialty,35,18,18.532718,73.877749
+way/331500153,Jehangir Hospital,Maharashtra,Pune,Pune,Somwar Peth,411001,Tertiary Multi-Specialty,30,15,18.530344,73.87665
+way/207872391,Deenanath Mangeshkar Hospital,Maharashtra,Pune,Pune,Erandwane,411004,Tertiary Multi-Specialty,36,18,18.501854,73.832798
+way/215075307,KEM Hospital,Maharashtra,Pune,Pune,Somwar Peth,411011,Tertiary Multi-Specialty,28,14,18.520149,73.867025
+way/217773616,Poona Hospital and Research Centre,Maharashtra,Pune,Pune,Navi Peth,411030,Tertiary Multi-Specialty,24,12,18.51065,73.841902
+way/218422372,Sahyadri Hospital,Maharashtra,Pune,Pune,Deccan Gymkhana,411004,Tertiary Specialty,22,12,18.512973,73.839248
+way/218859884,Noble Hospital,Maharashtra,Pune,Pune,Pune,411013,Tertiary Multi-Specialty,20,10,18.504906,73.92714
+node/7226627619,Bharati Vidyapeeth Dental College and Hospital,Maharashtra,Pune,Pune,Katraj,411043,Tertiary Multi-Specialty,30,15,18.457239,73.855026
+way/218110050,Sancheti Hospital,Maharashtra,Pune,Pune,Shivajinagar,411005,Tertiary Specialty,16,8,18.529923,73.852894
+way/162972236,Inamdar Hospital,Maharashtra,Pune,Pune,Fatima Nagar,411040,Tertiary Multi-Specialty,16,8,18.503167,73.900053
+node/7649461823,"Manipal Hospital, Pune",Maharashtra,Pune,Pune,Kharadi,411014,Tertiary Multi-Specialty,24,12,18.540924,73.935679
+way/1410820103,Jupiter Hospital,Maharashtra,Pune,Pune,Baner,411001,Tertiary Multi-Specialty,26,14,18.565664,73.786009
+way/359926124,ADITYA BIRLA MULTISPECIALITY HOSPITAL,Maharashtra,Pune,Pimpri-Chinchwad,Rahatani,411017,Tertiary Multi-Specialty,30,15,18.608121,73.800842
+way/1411753290,Yashwantrao Chavan Memorial Hospital,Maharashtra,Pune,Pimpri-Chinchwad,Ajmera,300054,Tertiary Multi-Specialty,28,12,18.622033,73.821162
+node/678341812,Command Hospital Southern Command,Maharashtra,Pune,Pune,Wanawadi,411001,Tertiary Multi-Specialty,32,14,18.500583,73.889433
+way/218059566,Kamla Nehru Hospital,Maharashtra,Pune,Pune,Mangalwar Peth,411011,Secondary Referral Hospital,12,6,18.522856,73.862031
+node/10302575666,Aundh Hospital,Maharashtra,Pune,Pune,Pimple Nilakh,411027,Secondary Referral Hospital,14,6,18.576926,73.803133
+way/1412121488,Smt Kashibai Navale Medical College and Hospital,Maharashtra,Pune,Pune,Shelke Nagar,411041,Tertiary Multi-Specialty,28,12,18.455811,73.82277
+node/7066505688,Padam.Dr.D.Y.Patil Hospital and Research Centre,Maharashtra,Pune,Pimpri-Chinchwad,Pimpri,411018,Tertiary Multi-Specialty,30,14,18.624022,73.821261
+way/342875890,Lokmanya Hospital,Maharashtra,Pune,Pimpri-Chinchwad,Nigdi,411044,Secondary Referral Hospital,14,6,18.656179,73.773196
+node/7649461754,N. M. Wadia Hospital,Maharashtra,Pune,Pune,Somwar Peth,411001,Secondary Referral Hospital,12,5,18.530716,73.876952
+way/238842692,Oyster and Pearl Hospital Tulip,Maharashtra,Pune,Pune,Shivajinagar,411016,Secondary Referral Hospital,14,6,18.53192,73.847225
+way/261258208,Ratna Memorial Hospital,Maharashtra,Pune,Pune,Model Colony,411053,Secondary Referral Hospital,12,5,18.527682,73.829524
+node/7055034827,Chintamani Hospital,Maharashtra,Pune,Pune,Pune,412301,Secondary Referral Hospital,10,4,18.351471,74.027182
+node/865849506,Sanjeevani Vitalife Medipoint Hospital,Maharashtra,Pune,Pune,Aundh,411007,Secondary Referral Hospital,14,6,18.564926,73.802263
+node/7047964541,Niramaya Hospital,Maharashtra,Pune,Pimpri-Chinchwad,Chinchwad,411019,Secondary Referral Hospital,14,6,18.639485,73.796794
+node/8813785008,Ojas Multispeciality Hospital,Maharashtra,Pune,Pimpri-Chinchwad,Nigdi,412101,Secondary Referral Hospital,14,6,18.643254,73.754618
+node/10211453602,"Lokmanya Hospital, Chinchwad",Maharashtra,Pune,Pimpri-Chinchwad,Ajmera,411019,Tertiary Specialty,16,8,18.633781,73.803216
+way/238842686,Deendayal Memorial Hospital,Maharashtra,Pune,Pune,Model Colony,411004,Secondary Referral Hospital,14,6,18.524998,73.841086
+way/282054948,Deccan Hardikar Hospital,Maharashtra,Pune,Pune,Shivajinagar,411005,Tertiary Specialty,16,8,18.530246,73.847541
+node/2921897064,Gupte Hospital Of Accurate Diagnostics Pvt Ltd,Maharashtra,Pune,Pune,Deccan Gymkhana,411004,Secondary Referral Hospital,12,5,18.519051,73.839872
+node/8814103200,Apollo Spectra Hospitals,Maharashtra,Pune,Pune,Sadashiv Peth,411030,Tertiary Specialty,16,8,18.50298,73.852022
+node/8813801075,Rising Medicare Hospital,Maharashtra,Pune,Pune,Kharadi,411014,Secondary Referral Hospital,14,6,18.55374,73.939331
+node/7649461751,Imax Multispeciality Hospital,Maharashtra,Pune,Pune,Wagholi,412207,Secondary Referral Hospital,14,6,18.582959,73.986471
+node/7049194771,Lifeline Speciality Hospital,Maharashtra,Pune,Pune,Wagholi,412207,Secondary Referral Hospital,12,5,18.582376,73.989446
+way/290390069,Shashwat Hospital,Maharashtra,Pune,Pune,Aundh,411007,Secondary Referral Hospital,14,6,18.559724,73.802817
+node/7049798376,Mai Mangeshkar Hospital,Maharashtra,Pune,Pune,Warje,411052,Secondary Referral Hospital,14,6,18.485184,73.799732
+node/3583527016,Satyanand Hospital,Maharashtra,Pune,Pune,Wanawadi,411048,Secondary Referral Hospital,12,5,18.470771,73.888688
+way/316588298,"Silver Jubilee Sub District Hospital, Baramati",Maharashtra,Pune,Baramati,Samarth Nagar,413102,Secondary Referral Hospital,18,8,18.151961,74.575236
+node/7226727336,"Rural Hospital, Chandoli",Maharashtra,Pune,Khed,Rajgurunagar,410505,Secondary Referral Hospital,12,4,18.845824,73.878716
+node/7225067237,Rural Hospital Junnar,Maharashtra,Pune,Junnar,Junnar,410502,Secondary Referral Hospital,12,4,19.202773,73.877824
+node/5149081658,Sub District Hospital Bhor,Maharashtra,Pune,Bhor,Bhor,412206,Secondary Referral Hospital,12,4,18.143912,73.852006
+node/7226627670,"Rural Hospital, Saswad",Maharashtra,Pune,Saswad,Kumbharwada,412301,Secondary Referral Hospital,12,4,18.347159,74.030703
+node/9732585256,Symbiosis University Hospital & Research Centre,Maharashtra,Pune,Pune,Lavale,412115,Tertiary Multi-Specialty,24,12,18.53895,73.72797
+way/1122248412,"Manipal Hospital, Baner",Maharashtra,Pune,Pune,Baner,411001,Tertiary Multi-Specialty,24,12,18.565923,73.76947
+way/360325708,Kothrud Hospital,Maharashtra,Pune,Pune,Bavdhan,411029,Secondary Referral Hospital,12,5,18.507298,73.798917
+node/7053694039,Sahyadri Hospital Hadapsar,Maharashtra,Pune,Pune,Hadapsar,411028,Tertiary Multi-Specialty,22,10,18.50316,73.932149
+node/1109153493,"Sahyadri Hospital, Kothrud",Maharashtra,Pune,Pune,Karve Nagar,411038,Tertiary Multi-Specialty,22,10,18.507506,73.805834
+way/359559663,Lifepoint Multispecialty Hospital,Maharashtra,Pune,Pimpri-Chinchwad,Bhujbal Chowk,411057,Tertiary Multi-Specialty,20,10,18.597595,73.755822

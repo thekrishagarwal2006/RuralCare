@@ -1,6 +1,17 @@
 export type UserRole = 'PHC_DOCTOR' | 'HOSPITAL_STAFF' | 'AMBULANCE_OPERATOR' | 'COMMAND_CENTER' | 'ADMIN';
 
-export type ReferralStatus = 'PENDING' | 'ACCEPTED' | 'IN_TRANSIT' | 'AT_RISK' | 'REROUTING' | 'COMPLETED' | 'CANCELLED';
+export type ReferralStatus =
+  | 'PENDING'
+  | 'HOSPITAL_ACCEPTED'
+  | 'ACCEPTED'
+  | 'AMBULANCE_ASSIGNED'
+  | 'IN_TRANSIT'
+  | 'AT_RISK'
+  | 'REROUTING'
+  | 'ARRIVED'
+  | 'COMPLETED'
+  | 'CANCELLED'
+  | 'CONNECTION_LOST';
 
 export type RerouteDecision = 'CONTINUE' | 'WAIT_AND_STABILIZE' | 'REROUTE';
 
@@ -17,6 +28,7 @@ export interface User {
 export interface PHCCenter {
   id: string;
   name: string;
+  city?: string;
   district: string;
   state: string;
   latitude: number;
@@ -29,12 +41,14 @@ export interface HospitalResource {
   hospital_id: string;
   icu_total: number;
   icu_occupied: number;
+  icu_reserved?: number;
   icu_available: number;
   general_beds_total: number;
   general_beds_occupied: number;
   general_beds_available: number;
   ventilators_total: number;
   ventilators_occupied: number;
+  ventilators_reserved?: number;
   ventilators_available: number;
   oxygen_available: boolean;
   blood_units_available: number;
@@ -45,14 +59,20 @@ export interface HospitalResource {
 
 export interface Hospital {
   id: string;
+  hospital_code?: string;
+  osm_id?: string;
   name: string;
+  city?: string;
   district: string;
   state: string;
+  address?: string;
+  pincode?: string;
   tier: string;
   latitude: number;
   longitude: number;
   contact_number: string;
   is_active: boolean;
+  is_demo?: boolean;
   resources?: HospitalResource;
 }
 
@@ -116,24 +136,61 @@ export interface Ambulance {
   vehicle_number: string;
   driver_name: string;
   driver_phone: string;
+  ambulance_type?: string;
+  has_ventilator?: boolean;
+  has_oxygen_cylinder?: boolean;
+  has_cardiac_monitor?: boolean;
+  has_defibrillator?: boolean;
+  home_hospital_id?: string;
   current_latitude: number;
   current_longitude: number;
+  last_speed?: number;
+  last_heading?: number;
+  last_accuracy?: number | null;
+  last_location_at?: string | null;
+  connection_status?: string;
   is_available: boolean;
   heading?: number;
   speed?: number;
+}
+
+export interface AmbulanceLocationPoint {
+  id?: string;
+  latitude: number;
+  longitude: number;
+  speed: number;
+  heading: number;
+  accuracy?: number | null;
+  is_simulated?: boolean;
+  timestamp: string;
 }
 
 export interface OSRMRouteResponse {
   source: 'osrm' | 'fallback';
   distance_km: number;
   eta_minutes: number;
+  traffic_eta_minutes?: number;
   polyline: [number, number][];
   duration_sec: number;
   distance_m: number;
+  destination_hospital_id?: string;
+  destination_hospital_name?: string;
   steps?: any[];
 }
 
+export interface RerouteAlternativeSummary {
+  hospital_id: string;
+  hospital_name: string;
+  distance_km: number;
+  eta_minutes: number;
+  icu_available: number;
+  ventilators_available: number;
+  oxygen_available: boolean;
+  is_demo?: boolean;
+}
+
 export interface RerouteEvaluationResult {
+  decision_id?: string;
   referral_id: string;
   referral_code: string;
   decision: RerouteDecision;
@@ -144,15 +201,42 @@ export interface RerouteEvaluationResult {
   recommended_hospital_id?: string;
   recommended_hospital_name?: string;
   recommended_hospital_eta?: number;
+  alternatives?: RerouteAlternativeSummary[];
   polyline?: [number, number][];
   status: string;
+  approval_status?: string;
+  hospital_confirmed?: boolean;
+  deduplicated?: boolean;
+  timestamp?: string;
 }
 
 export interface ReferralEvent {
   id: string;
   referral_id: string;
+  referral_code?: string;
   event_type: string;
   description: string;
   actor_id?: string;
+  actor_name?: string;
+  actor_role?: string;
   timestamp: string;
+}
+
+export interface AdminUserRecord {
+  id: string;
+  username: string;
+  email: string;
+  full_name: string;
+  role: UserRole;
+  associated_entity_id?: string | null;
+  created_at: string;
+}
+
+export interface WebSocketEventEnvelope {
+  event_id?: string;
+  seq?: number;
+  timestamp?: string;
+  event_type: string;
+  channel?: string;
+  data: any;
 }

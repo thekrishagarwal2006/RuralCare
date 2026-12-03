@@ -1,0 +1,18 @@
+{
+  "name": "RuralCare Emergency Dispatch",
+  "short_name": "RuralCare",
+  "description": "Real-time rural emergency referral, live ambulance GPS tracking & hospital resource synchronization.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

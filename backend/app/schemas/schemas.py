@@ -1,6 +1,6 @@
 from typing import Optional, List, Any
 from datetime import datetime
-from pydantic import BaseModel, ConfigDict, EmailStr
+from pydantic import BaseModel, ConfigDict, Field
 from app.models.models import UserRole, ReferralStatus, RerouteDecisionEnum
 
 # Token schemas
@@ -17,6 +17,10 @@ class TokenData(BaseModel):
 class UserLogin(BaseModel):
     username: str
     password: str
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str = Field(..., min_length=8, max_length=128)
 
 class UserOut(BaseModel):
     id: str
@@ -43,12 +47,14 @@ class HospitalResourceOut(BaseModel):
     hospital_id: str
     icu_total: int
     icu_occupied: int
+    icu_reserved: int = 0
     icu_available: int
     general_beds_total: int
     general_beds_occupied: int
     general_beds_available: int
     ventilators_total: int
     ventilators_occupied: int
+    ventilators_reserved: int = 0
     ventilators_available: int
     oxygen_available: bool
     blood_units_available: int
@@ -59,20 +65,27 @@ class HospitalResourceOut(BaseModel):
 
 class HospitalOut(BaseModel):
     id: str
+    hospital_code: Optional[str] = None
+    osm_id: Optional[str] = None
     name: str
+    city: Optional[str] = None
     district: str
     state: str
+    address: Optional[str] = None
+    pincode: Optional[str] = None
     tier: str
     latitude: float
     longitude: float
     contact_number: str
     is_active: bool
+    is_demo: bool = False
     resources: Optional[HospitalResourceOut] = None
     model_config = ConfigDict(from_attributes=True)
 
 class PHCCenterOut(BaseModel):
     id: str
     name: str
+    city: Optional[str] = None
     district: str
     state: str
     latitude: float
@@ -94,6 +107,7 @@ class PatientOut(BaseModel):
     age: int
     gender: str
     contact_number: Optional[str] = None
+    abha_id: Optional[str] = None
     medical_history: Optional[str] = None
     model_config = ConfigDict(from_attributes=True)
 
@@ -102,6 +116,7 @@ class ReferralCreate(BaseModel):
     age: int
     gender: str
     contact_number: Optional[str] = None
+    abha_id: Optional[str] = None
     medical_history: Optional[str] = None
     phc_id: str
     emergency_type: str
@@ -111,6 +126,32 @@ class ReferralCreate(BaseModel):
     heart_rate: Optional[int] = None
     blood_pressure: Optional[str] = None
     notes: Optional[str] = None
+    # Optional clinician overrides after reviewing AI-extracted clinical requirements
+    requires_icu: Optional[bool] = None
+    requires_ventilator: Optional[bool] = None
+    requires_oxygen: Optional[bool] = None
+    requires_emergency_physician: Optional[bool] = None
+    specialist_type: Optional[str] = None
+
+class ClinicalParseRequest(BaseModel):
+    symptoms: str
+    spo2: Optional[int] = None
+    heart_rate: Optional[int] = None
+    blood_pressure: Optional[str] = None
+
+class ReferralCompleteRequest(BaseModel):
+    outcome_status: Optional[str] = "ADMITTED_STABILIZED"
+    outcome_notes: Optional[str] = None
+    feedback_rating: Optional[int] = Field(None, ge=1, le=5)
+
+class ReferralAttachmentOut(BaseModel):
+    id: str
+    referral_id: str
+    file_name: str
+    content_type: str
+    file_size: int
+    created_at: datetime
+    model_config = ConfigDict(from_attributes=True)
 
 class ReferralRequirementOut(BaseModel):
     requires_icu: bool
@@ -136,11 +177,16 @@ class ReferralOut(BaseModel):
     heart_rate: Optional[int] = None
     blood_pressure: Optional[str] = None
     notes: Optional[str] = None
+    outcome_status: Optional[str] = None
+    outcome_notes: Optional[str] = None
+    feedback_rating: Optional[int] = None
+    completed_at: Optional[datetime] = None
     created_at: datetime
     patient: Optional[PatientOut] = None
     requirements: Optional[ReferralRequirementOut] = None
     hospital: Optional[HospitalOut] = None
     phc: Optional[PHCCenterOut] = None
+    attachments: List[ReferralAttachmentOut] = []
     model_config = ConfigDict(from_attributes=True)
 
 # Hospital Recommendation Candidate
@@ -165,16 +211,33 @@ class AmbulanceOut(BaseModel):
     vehicle_number: str
     driver_name: str
     driver_phone: str
+    ambulance_type: str = "ALS"
+    has_ventilator: bool = True
+    has_oxygen_cylinder: bool = True
+    has_cardiac_monitor: bool = True
+    has_defibrillator: bool = True
+    home_hospital_id: Optional[str] = None
     current_latitude: float
     current_longitude: float
+    last_speed: float = 0.0
+    last_heading: float = 0.0
+    last_accuracy: Optional[float] = None
+    last_location_at: Optional[datetime] = None
+    connection_status: str = "OFFLINE"
     is_available: bool
     model_config = ConfigDict(from_attributes=True)
 
 class LocationUpdate(BaseModel):
-    latitude: float
-    longitude: float
-    speed: Optional[float] = 0.0
-    heading: Optional[float] = 0.0
+    latitude: float = Field(..., ge=-90.0, le=90.0)
+    longitude: float = Field(..., ge=-180.0, le=180.0)
+    speed: Optional[float] = Field(0.0, ge=0.0, le=250.0)
+    heading: Optional[float] = Field(0.0, ge=0.0, le=360.0)
+    accuracy: Optional[float] = Field(None, ge=0.0, le=50000.0)
+    timestamp: Optional[datetime] = None
+    is_simulated: bool = False
+
+class BatchLocationUpdate(BaseModel):
+    locations: List[LocationUpdate]
 
 # Rerouting Decision Schemas
 class RerouteEvaluationRequest(BaseModel):
@@ -182,7 +245,12 @@ class RerouteEvaluationRequest(BaseModel):
     current_latitude: Optional[float] = None
     current_longitude: Optional[float] = None
 
+class RerouteActionRequest(BaseModel):
+    reason: Optional[str] = None
+    hospital_confirmed: Optional[bool] = None
+
 class RerouteDecisionOut(BaseModel):
+    id: Optional[str] = None
     referral_id: str
     referral_code: Optional[str] = None
     decision: RerouteDecisionEnum
@@ -194,6 +262,8 @@ class RerouteDecisionOut(BaseModel):
     recommended_hospital_name: Optional[str] = None
     recommended_hospital_eta: Optional[int] = None
     status: str = "evaluated"
+    approval_status: str = "PENDING_APPROVAL"
+    hospital_confirmed: bool = False
     timestamp: Optional[datetime] = None
     model_config = ConfigDict(from_attributes=True)
 
@@ -204,5 +274,7 @@ class ReferralEventOut(BaseModel):
     event_type: str
     description: str
     actor_id: Optional[str] = None
+    actor_name: Optional[str] = None
+    actor_role: Optional[str] = None
     timestamp: datetime
     model_config = ConfigDict(from_attributes=True)

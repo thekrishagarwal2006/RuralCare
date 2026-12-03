@@ -150,19 +150,9 @@ Access Applications:
 
 ---
 
-## 10. System Walkthrough & Demo Scenario
+## 10. System Walkthrough & Real-Time Deployment
 
-1. **Sign In**: Log in as PHC Doctor (`phc_doctor1` / `doctor123`).
-2. **Create Referral**: Input Patient (54yo Male, Respiratory Distress, SpO2 82%). Click **Find Suitable Hospital**.
-3. **Select Hospital**: Sassoon General Hospital (Hospital A) selected as #1 match with 1 ICU bed. Confirm referral.
-4. **Start Ambulance Trip**: Log in as `driver1` or open Command Centre. Click **Start Simulation Trip**.
-5. **Trigger Resource Failure**: In Demo Control Panel, click **Deplete ICU (1 → 0)** for Sassoon Hospital.
-6. **Observe Real-Time Reaction**:
-   - Sub-second alert: `DESTINATION RESOURCE AT RISK` appears on Ambulance & Command Centre.
-   - Rerouting Engine recommends `REROUTE TO SAHYADRI HOSPITAL (HOSPITAL B)` with +4 min ETA difference rationale.
-7. **Accept Reroute**: Click **Accept Reroute**. Map polyline updates live to Sahyadri Hospital.
-
-See [`docs/system-demo.md`](docs/system-demo.md) for full presentation script.
+See [`docs/REALTIME_DEPLOYMENT_DEMO.md`](docs/REALTIME_DEPLOYMENT_DEMO.md) for the complete HTTPS smartphone GPS setup, JWT WebSocket protocol, and multi-device end-semester demonstration script, and [`docs/system-demo.md`](docs/system-demo.md) for the scripted walkthrough.
 
 ---
 

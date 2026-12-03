@@ -175,3 +175,66 @@ export function interpolatePolylinePosition(
     isFinished: false,
   };
 }
+
+/**
+ * Computes minimum distance (in meters) from a GPS point to any vertex on a route polyline.
+ */
+export function minDistanceToPolylineMeters(
+  lat: number,
+  lon: number,
+  polyline: [number, number][]
+): number {
+  if (!polyline || polyline.length === 0) return Infinity;
+  let minDist = Infinity;
+  for (let i = 0; i < polyline.length; i++) {
+    const d = haversineDistanceMeters(lat, lon, polyline[i][0], polyline[i][1]);
+    if (d < minDist) minDist = d;
+  }
+  return minDist;
+}
+
+/**
+ * Extracts only the latest contiguous GPS/trail segment so resets or older trips
+ * never draw straight diagonal chords across the map.
+ */
+export function extractLatestContiguousTrail(
+  points: { latitude: number; longitude: number; timestamp?: string | null }[],
+  maxJumpMeters = 500,
+  maxTimeGapMs = 180_000
+): [number, number][] {
+  if (!points || points.length === 0) return [];
+  const last = points[points.length - 1];
+  const seg: [number, number][] = [[last.latitude, last.longitude]];
+
+  for (let i = points.length - 2; i >= 0; i--) {
+    const cur = points[i];
+    const next = points[i + 1];
+    const dist = haversineDistanceMeters(cur.latitude, cur.longitude, next.latitude, next.longitude);
+    if (dist > maxJumpMeters) break;
+
+    if (cur.timestamp && next.timestamp) {
+      const tCur = new Date(cur.timestamp).getTime();
+      const tNext = new Date(next.timestamp).getTime();
+      if (!Number.isNaN(tCur) && !Number.isNaN(tNext) && Math.abs(tNext - tCur) > maxTimeGapMs) {
+        break;
+      }
+    }
+    seg.push([cur.latitude, cur.longitude]);
+  }
+
+  return seg.reverse();
+}
+
+/**
+ * Formats duration in seconds to readable mm:ss or hh:mm:ss.
+ */
+export function formatDuration(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  const hrs = Math.floor(s / 3600);
+  const mins = Math.floor((s % 3600) / 60);
+  const secs = s % 60;
+  if (hrs > 0) {
+    return `${hrs}h ${String(mins).padStart(2, '0')}m`;
+  }
+  return `${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`;
+}
