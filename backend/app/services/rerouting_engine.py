@@ -25,6 +25,7 @@ async def evaluate_rerouting(
     current_lon: Optional[float] = None,
     exclude_hospital_ids: Optional[Set[str]] = None,
     force_new: bool = False,
+    force_reroute: bool = False,
 ) -> Dict[str, Any]:
     referral = db.query(Referral).filter(Referral.id == referral_id).first()
     if not referral or not referral.assigned_hospital_id:
@@ -65,7 +66,7 @@ async def evaluate_rerouting(
     oxy_depleted = requires_oxygen and not curr_res.oxygen_available
     doc_depleted = requires_doc and (curr_res.emergency_doctors_available or 0) <= 0
 
-    is_current_unsuitable = icu_depleted or vent_depleted or oxy_depleted or doc_depleted
+    is_current_unsuitable = force_reroute or icu_depleted or vent_depleted or oxy_depleted or doc_depleted
     rec_polyline = curr_osrm.get("polyline", [])
     alternatives_summary: List[dict] = []
 
@@ -175,9 +176,14 @@ async def evaluate_rerouting(
             missing_parts.append("oxygen")
         if doc_depleted:
             missing_parts.append("emergency physician")
-        missing_str = ", ".join(missing_parts) or "critical resource"
+        missing_str = ", ".join(missing_parts) or ("hospital diversion / decline" if force_reroute else "critical resource")
 
-        if pred["is_predicted_available"] and pred["expected_available_time_minutes"] <= (curr_eta + 5) and not candidate_evals:
+        if (
+            not force_reroute
+            and pred["is_predicted_available"]
+            and pred["expected_available_time_minutes"] <= (curr_eta + 5)
+            and not candidate_evals
+        ):
             decision = RerouteDecisionEnum.WAIT_AND_STABILIZE
             reason = (
                 f"Required {missing_str} at {curr_hosp.name} predicted to free in ~"

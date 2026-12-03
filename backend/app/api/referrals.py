@@ -35,6 +35,7 @@ from app.schemas.schemas import (
 from app.services.clinical_parser import clinical_parser
 from app.services.notification_service import notification_service
 from app.services.scoring_engine import calculate_hospital_score
+from app.services.rerouting_engine import evaluate_rerouting
 from app.services.audit_service import log_referral_event
 from app.services.ambulance_dispatch import AmbulanceDispatchEngine
 from app.websocket.connection_manager import ws_manager
@@ -545,10 +546,8 @@ async def hospital_accept_or_reject(
         )
         return {"status": "accepted", "referral_status": ref.status.value}
 
-    # REJECT flow
+    # REJECT flow: release reservation and automatically trigger reroute evaluation to next best hospital
     _release_hospital_reservation(db, ref)
-    ref.assigned_hospital_id = None
-    ref.status = ReferralStatus.PENDING
     db.commit()
 
     log_referral_event(
@@ -558,6 +557,21 @@ async def hospital_accept_or_reject(
         description=f"{hosp.name if hosp else 'Hospital'} declined referral. Reason: {reason or 'Capacity unavailable'}",
         actor_id=current_user.id,
     )
+
+    reroute_result = None
+    if hosp_id:
+        reroute_result = await evaluate_rerouting(
+            db=db,
+            referral_id=ref.id,
+            exclude_hospital_ids={hosp_id},
+            force_new=True,
+            force_reroute=True,
+        )
+
+    if not reroute_result or not reroute_result.get("recommended_hospital_id") or reroute_result.get("decision") != "REROUTE":
+        ref.assigned_hospital_id = None
+        ref.status = ReferralStatus.PENDING
+        db.commit()
 
     await ws_manager.publish_event(
         channel=f"hospital/{hosp_id}" if hosp_id else "command-center",
@@ -569,6 +583,8 @@ async def hospital_accept_or_reject(
             "hospital_name": hosp.name if hosp else None,
             "reason": reason or "Capacity unavailable",
             "status": ref.status.value,
+            "recommended_hospital_id": reroute_result.get("recommended_hospital_id") if reroute_result else None,
+            "recommended_hospital_name": reroute_result.get("recommended_hospital_name") if reroute_result else None,
         },
         extra_channels=extra_channels,
     )
