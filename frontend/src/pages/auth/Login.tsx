@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Activity,
@@ -12,6 +12,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
+import { API_BASE_URL } from '../../services/api';
 import { Button } from '../../components/ui/Button';
 
 export const Login: React.FC = () => {
@@ -21,10 +22,17 @@ export const Login: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [slowBootHint, setSlowBootHint] = useState(false);
   const [showDemoDrawer, setShowDemoDrawer] = useState(false);
 
   const { login } = useAuth();
   const navigate = useNavigate();
+
+  // Proactively wake up sleeping cloud backend (e.g. Render free tier) as soon as /login opens
+  useEffect(() => {
+    const healthUrl = `${API_BASE_URL.replace(/\/api\/v1\/?$/, '')}/health`;
+    fetch(healthUrl, { method: 'GET', mode: 'cors' }).catch(() => {});
+  }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -34,6 +42,8 @@ export const Login: React.FC = () => {
       return;
     }
     setLoading(true);
+    setSlowBootHint(false);
+    const slowTimer = window.setTimeout(() => setSlowBootHint(true), 3000);
     try {
       const user = await login(username.trim(), password, rememberMe);
       switch (user.role) {
@@ -58,7 +68,9 @@ export const Login: React.FC = () => {
           'Authentication failed. Please check your credentials and try again.'
       );
     } finally {
+      window.clearTimeout(slowTimer);
       setLoading(false);
+      setSlowBootHint(false);
     }
   };
 
@@ -218,6 +230,11 @@ export const Login: React.FC = () => {
               >
                 {loading ? 'Signing in...' : 'Sign In'}
               </Button>
+              {slowBootHint && (
+                <p className="text-sm text-[#0D9488] text-center font-medium">
+                  Waking up cloud backend (first request after idle may take ~20–30s)...
+                </p>
+              )}
             </form>
 
             {demoPresetsEnabled && (

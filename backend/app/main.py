@@ -8,7 +8,7 @@ from sqlalchemy import text
 from app.core.config import settings
 from app.core.database import engine, Base, SessionLocal, ensure_schema_updates
 from app.core.security import get_user_from_token
-from app.models.models import User, UserRole, Referral, PHCCenter, ACTIVE_REFERRAL_STATUSES
+from app.models.models import User, UserRole, Referral, PHCCenter, Hospital, Ambulance, ACTIVE_REFERRAL_STATUSES
 from app.api import auth, phc, hospitals, referrals, ambulances, rerouting, command_center, demo, admin
 from app.websocket.connection_manager import ws_manager
 
@@ -34,12 +34,19 @@ async def lifespan(app: FastAPI):
             db = SessionLocal()
             user_count = db.query(User).count()
             is_pune_dataset = db.query(PHCCenter).filter(PHCCenter.id == "phc-shirur-01").first() is not None
+            needs_sync = False
+            if is_pune_dataset:
+                needs_sync = (
+                    db.query(Hospital).count() < 150
+                    or db.query(PHCCenter).count() < 26
+                    or db.query(Ambulance).count() < 50
+                )
             db.close()
             if user_count == 0:
                 print("Auto-seeding database on startup with verified Pune OSM dataset...")
                 from ingest_pune_verified import ingest_verified_pune_data
                 ingest_verified_pune_data()
-            elif is_pune_dataset:
+            elif is_pune_dataset and needs_sync:
                 from ingest_pune_verified import sync_verified_pune_dataset_to_db
                 sync_verified_pune_dataset_to_db()
         except Exception as e:
