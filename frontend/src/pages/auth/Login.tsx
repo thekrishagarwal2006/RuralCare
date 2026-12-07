@@ -63,10 +63,16 @@ export const Login: React.FC = () => {
           break;
       }
     } catch (err: any) {
-      setError(
-        err?.response?.data?.detail ||
-          'Authentication failed. Please check your credentials and try again.'
-      );
+      if (err?.code === 'ECONNABORTED' || !err?.response) {
+        setError(
+          'Backend server is still waking up or unreachable. Please wait 20–30 seconds and click Sign In again.'
+        );
+      } else {
+        setError(
+          err?.response?.data?.detail ||
+            'Authentication failed. Please check your credentials and try again.'
+        );
+      }
     } finally {
       window.clearTimeout(slowTimer);
       setLoading(false);

@@ -112,8 +112,17 @@ class ConnectionManager:
             await deliver("admin")
 
     async def init_redis(self):
+        if settings.is_production and "localhost" in settings.REDIS_URL:
+            self.redis = None
+            self._pubsub = None
+            return
         try:
-            self.redis = aioredis.from_url(settings.REDIS_URL, decode_responses=True)
+            self.redis = aioredis.from_url(
+                settings.REDIS_URL,
+                decode_responses=True,
+                socket_connect_timeout=1.5,
+                socket_timeout=1.5,
+            )
             await self.redis.ping()
             self._pubsub = self.redis.pubsub()
             await self._pubsub.psubscribe(

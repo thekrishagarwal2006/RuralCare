@@ -1,3 +1,4 @@
+import asyncio
 import json
 from datetime import datetime, timezone
 from contextlib import asynccontextmanager
@@ -43,12 +44,13 @@ async def lifespan(app: FastAPI):
                 )
             db.close()
             if user_count == 0:
-                print("Auto-seeding database on startup with verified Pune OSM dataset...")
+                print("Scheduling background seed of verified Pune OSM dataset...")
                 from ingest_pune_verified import ingest_verified_pune_data
-                ingest_verified_pune_data()
+                asyncio.create_task(asyncio.to_thread(ingest_verified_pune_data))
             elif is_pune_dataset and needs_sync:
+                print("Scheduling background sync of verified Pune OSM dataset...")
                 from ingest_pune_verified import sync_verified_pune_dataset_to_db
-                sync_verified_pune_dataset_to_db()
+                asyncio.create_task(asyncio.to_thread(sync_verified_pune_dataset_to_db))
         except Exception as e:
             print(f"Auto-seed check skipped/failed: {e}")
     finally:
