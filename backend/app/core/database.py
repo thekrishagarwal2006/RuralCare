@@ -5,10 +5,20 @@ from app.core.config import settings
 db_url = settings.DATABASE_URL
 if db_url.startswith("postgres://"):
     db_url = db_url.replace("postgres://", "postgresql://", 1)
+elif db_url.startswith("postgres+psycopg://"):
+    db_url = db_url.replace("postgres+psycopg://", "postgresql+psycopg://", 1)
+if db_url.startswith("postgresql+psycopg://"):
+    try:
+        import psycopg  # noqa: F401
+    except ImportError:
+        db_url = db_url.replace("postgresql+psycopg://", "postgresql://", 1)
+
 connect_args = {}
 
 if db_url.startswith("sqlite"):
     connect_args = {"check_same_thread": False, "timeout": 30}
+else:
+    connect_args = {"connect_timeout": 10}
 
 engine = create_engine(db_url, connect_args=connect_args)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
