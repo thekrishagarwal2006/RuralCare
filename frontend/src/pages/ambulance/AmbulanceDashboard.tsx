@@ -1039,7 +1039,28 @@ export const AmbulanceDashboard: React.FC = () => {
                 View Destination
               </Button>
               <a
-                href={`https://www.google.com/maps/dir/?api=1&destination=${destHosp.latitude},${destHosp.longitude}&travelmode=driving`}
+                href={(() => {
+                  const params = new URLSearchParams({
+                    api: '1',
+                    destination: `${destHosp.latitude},${destHosp.longitude}`,
+                    travelmode: 'driving',
+                  });
+                  if (ambulance?.current_latitude && ambulance?.current_longitude) {
+                    params.set('origin', `${ambulance.current_latitude},${ambulance.current_longitude}`);
+                  }
+                  const isPrePickup =
+                    activeReferral &&
+                    ['PENDING', 'ACCEPTED', 'HOSPITAL_ACCEPTED', 'AMBULANCE_ASSIGNED'].includes(
+                      activeReferral.status
+                    );
+                  if (isPrePickup && activeReferral?.phc?.latitude && activeReferral?.phc?.longitude) {
+                    params.set(
+                      'waypoints',
+                      `${activeReferral.phc.latitude},${activeReferral.phc.longitude}`
+                    );
+                  }
+                  return `https://www.google.com/maps/dir/?${params.toString()}`;
+                })()}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold bg-[#16324F] text-white hover:bg-[#1e4368] transition-colors"
