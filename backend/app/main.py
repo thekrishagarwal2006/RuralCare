@@ -39,7 +39,7 @@ async def lifespan(app: FastAPI):
             if is_pune_dataset:
                 needs_sync = (
                     db.query(Hospital).count() < 150
-                    or db.query(PHCCenter).count() < 26
+                    or db.query(PHCCenter).count() < 51
                     or db.query(Ambulance).count() < 50
                 )
             db.close()
