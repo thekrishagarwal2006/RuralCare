@@ -19,7 +19,11 @@ import {
   ChevronDown,
   ChevronUp,
   Phone,
+  Volume2,
+  VolumeX,
+  Navigation,
 } from 'lucide-react';
+import { GoldenHourBadge, SbarHandoverCard } from '../../components/ClinicalInsights';
 import { useAuth } from '../../contexts/AuthContext';
 import { ambulanceApi, hospitalApi, reroutingApi, referralApi } from '../../services/api';
 import {
@@ -73,7 +77,26 @@ export const AmbulanceDashboard: React.FC = () => {
   const [journeyStartMs, setJourneyStartMs] = useState<number | null>(null);
   const [elapsedSec, setElapsedSec] = useState<number>(0);
   const [wakeLockActive, setWakeLockActive] = useState<boolean>(false);
+  const [voiceAlertsEnabled, setVoiceAlertsEnabled] = useState<boolean>(true);
   const wakeLockRef = useRef<any>(null);
+
+  const speakDriverAlert = useCallback(
+    (message: string) => {
+      if (!voiceAlertsEnabled || typeof window === 'undefined' || !('speechSynthesis' in window)) {
+        return;
+      }
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(message);
+        utter.rate = 1.0;
+        utter.pitch = 1.0;
+        window.speechSynthesis.speak(utter);
+      } catch {
+        // Ignore speech synthesis errors on restricted devices
+      }
+    },
+    [voiceAlertsEnabled]
+  );
 
   const [followAmbulance, setFollowAmbulance] = useState<boolean>(true);
   const [fitTrigger, setFitTrigger] = useState<number>(0);
@@ -322,6 +345,9 @@ export const AmbulanceDashboard: React.FC = () => {
     if (event_type === 'REROUTE_RECOMMENDED' && data) {
       if (!activeReferralRef.current || data.referral_id === activeReferralRef.current.id) {
         setRerouteRecommendation(data);
+        speakDriverAlert(
+          `Attention driver. Reroute recommended${data.recommended_hospital_name ? ` to ${data.recommended_hospital_name}` : ''}.`
+        );
         if (data.polyline && data.polyline.length > 1) {
           if (routePolylineRef.current.length > 1) {
             setOldRoutePolyline(routePolylineRef.current);
@@ -358,9 +384,14 @@ export const AmbulanceDashboard: React.FC = () => {
         'REROUTE_HOSPITAL_CONFIRMED',
       ].includes(event_type)
     ) {
+      if (event_type === 'REROUTE_ACCEPTED') {
+        speakDriverAlert('Reroute approved. Destination updated. Follow the new route.');
+      } else if (event_type === 'DESTINATION_RESOURCE_RISK') {
+        speakDriverAlert('Alert. Destination hospital resource depleted. Checking alternate hospitals.');
+      }
       loadData();
     }
-  }, [lastEvent, loadData]);
+  }, [lastEvent, loadData, speakDriverAlert]);
 
   const submitRealGpsFix = useCallback(
     async (pos: GeolocationPosition, forcePush = false) => {
@@ -990,23 +1021,42 @@ export const AmbulanceDashboard: React.FC = () => {
             Recenter Route
           </Button>
           {destHosp && (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                setFollowAmbulance(false);
-                setFocusTarget({
-                  lat: destHosp.latitude,
-                  lon: destHosp.longitude,
-                  zoom: 15,
-                  ts: Date.now(),
-                });
-              }}
-              leftIcon={<MapPin className="h-4 w-4 text-[#16324F]" />}
-            >
-              View Destination
-            </Button>
+            <>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setFollowAmbulance(false);
+                  setFocusTarget({
+                    lat: destHosp.latitude,
+                    lon: destHosp.longitude,
+                    zoom: 15,
+                    ts: Date.now(),
+                  });
+                }}
+                leftIcon={<MapPin className="h-4 w-4 text-[#16324F]" />}
+              >
+                View Destination
+              </Button>
+              <a
+                href={`https://www.google.com/maps/dir/?api=1&destination=${destHosp.latitude},${destHosp.longitude}&travelmode=driving`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold bg-[#16324F] text-white hover:bg-[#1e4368] transition-colors"
+              >
+                <Navigation className="h-3.5 w-3.5" />
+                Navigate in Google Maps
+              </a>
+            </>
           )}
+          <Button
+            variant={voiceAlertsEnabled ? 'teal' : 'secondary'}
+            size="sm"
+            onClick={() => setVoiceAlertsEnabled((v) => !v)}
+            leftIcon={voiceAlertsEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+          >
+            {voiceAlertsEnabled ? 'Voice Alerts On' : 'Voice Muted'}
+          </Button>
           <span className="text-sm text-[#64748B] ml-auto">
             Routing: {osrmSource === 'osrm' ? 'OSRM Road Network' : 'Fallback Distance'}
           </span>
@@ -1056,47 +1106,76 @@ export const AmbulanceDashboard: React.FC = () => {
           </div>
         </div>
 
-        {activeReferral ? (
-          <div className="pt-4 border-t border-[#E2E8F0] grid grid-cols-1 md:grid-cols-3 gap-4 text-base">
-            <div>
-              <span className="text-sm text-[#64748B] block">Origin PHC</span>
-              <strong className="text-[#1E293B]">{activeReferral.phc?.name || 'Origin PHC'}</strong>
-              {activeReferral.phc?.contact_number && (
-                <a
-                  href={`tel:${activeReferral.phc.contact_number}`}
-                  className="text-sm text-[#0D9488] font-medium flex items-center gap-1.5 mt-1"
-                >
-                  <Phone className="h-4 w-4" /> {activeReferral.phc.contact_number}
-                </a>
-              )}
-            </div>
-
-            <div>
-              <span className="text-sm text-[#64748B] block">Destination Hospital</span>
-              <strong className="text-[#16324F]">
-                {destHosp?.name || 'Pending Assignment'}
-              </strong>
-              {destHosp?.contact_number && (
-                <a
-                  href={`tel:${destHosp.contact_number}`}
-                  className="text-sm text-[#0D9488] font-medium flex items-center gap-1.5 mt-1"
-                >
-                  <Phone className="h-4 w-4" /> Call ER ({destHosp.contact_number})
-                </a>
-              )}
-            </div>
-
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <strong className="text-[#1E293B]">{activeReferral.referral_code}</strong>
-                <StatusBadge status={activeReferral.status} />
+        {activeReferral &&
+          destHosp &&
+          ambulance &&
+          haversineDistanceMeters(
+            ambulance.current_latitude,
+            ambulance.current_longitude,
+            destHosp.latitude,
+            destHosp.longitude
+          ) <= 150 &&
+          activeReferral.status !== 'COMPLETED' && (
+            <div className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="text-sm text-emerald-900">
+                <strong>At Hospital Gate (&le;150m from {destHosp.name})</strong> — Ready to hand over patient to ER.
               </div>
-              <p className="text-sm text-[#1E293B]">
-                {activeReferral.patient?.name} ({activeReferral.patient?.age}{' '}
-                {activeReferral.patient?.gender}) —{' '}
-                <span className="text-[#DC2626] font-medium">SpO2 {activeReferral.spo2 ?? '—'}%</span>
-              </p>
+              <Button
+                variant="teal"
+                size="sm"
+                onClick={() => setConfirmAction('COMPLETE')}
+                leftIcon={<CheckCircle2 className="h-4 w-4" />}
+              >
+                Mark Arrived at Hospital
+              </Button>
             </div>
+          )}
+
+        {activeReferral ? (
+          <div className="pt-4 border-t border-[#E2E8F0] space-y-3">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-base">
+              <div>
+                <span className="text-sm text-[#64748B] block">Origin PHC</span>
+                <strong className="text-[#1E293B]">{activeReferral.phc?.name || 'Origin PHC'}</strong>
+                {activeReferral.phc?.contact_number && (
+                  <a
+                    href={`tel:${activeReferral.phc.contact_number}`}
+                    className="text-sm text-[#0D9488] font-medium flex items-center gap-1.5 mt-1"
+                  >
+                    <Phone className="h-4 w-4" /> {activeReferral.phc.contact_number}
+                  </a>
+                )}
+              </div>
+
+              <div>
+                <span className="text-sm text-[#64748B] block">Destination Hospital</span>
+                <strong className="text-[#16324F]">
+                  {destHosp?.name || 'Pending Assignment'}
+                </strong>
+                {destHosp?.contact_number && (
+                  <a
+                    href={`tel:${destHosp.contact_number}`}
+                    className="text-sm text-[#0D9488] font-medium flex items-center gap-1.5 mt-1"
+                  >
+                    <Phone className="h-4 w-4" /> Call ER ({destHosp.contact_number})
+                  </a>
+                )}
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <strong className="text-[#1E293B]">{activeReferral.referral_code}</strong>
+                  <StatusBadge status={activeReferral.status} />
+                  <GoldenHourBadge createdAt={activeReferral.created_at} status={activeReferral.status} />
+                </div>
+                <p className="text-sm text-[#1E293B]">
+                  {activeReferral.patient?.name} ({activeReferral.patient?.age}{' '}
+                  {activeReferral.patient?.gender}) —{' '}
+                  <span className="text-[#DC2626] font-medium">SpO2 {activeReferral.spo2 ?? '—'}%</span>
+                </p>
+              </div>
+            </div>
+            <SbarHandoverCard referral={activeReferral} />
           </div>
         ) : (
           <div className="pt-3 border-t border-[#E2E8F0] space-y-1.5 text-base text-[#64748B]">
