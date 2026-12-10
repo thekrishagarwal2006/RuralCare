@@ -18,6 +18,7 @@ import {
   Download,
   BarChart3,
 } from 'lucide-react';
+import { SurgeForecastBanner } from '../../components/ClinicalInsights';
 import { commandCenterApi, ambulanceApi, reroutingApi, hospitalApi } from '../../services/api';
 import { StatusBadge } from '../../components/StatusBadge';
 import { LiveMap } from '../../components/LiveMap';
@@ -342,6 +343,13 @@ export const CommandCenterDashboard: React.FC = () => {
       )}
 
       {/* Region Scope & Quick Action Controls */}
+      {Array.isArray(data?.surge_alerts) && data.surge_alerts.length > 0 && (
+        <SurgeForecastBanner
+          forecast={data.surge_alerts[0]}
+          title={`District ICU Surge Alert (${data.surge_alerts.length} hospital${data.surge_alerts.length > 1 ? 's' : ''})`}
+        />
+      )}
+
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white border border-[#E2E8F0] rounded-lg px-4 py-3">
         <div className="flex flex-wrap items-center gap-2.5 text-sm">
           <MapPin className="h-4 w-4 text-[#0D9488]" />

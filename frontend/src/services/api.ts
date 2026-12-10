@@ -161,6 +161,10 @@ export const referralApi = {
     });
     return res.data;
   },
+  verifyHandover: async (referralId: string, pin: string) => {
+    const res = await api.post(`/referrals/${referralId}/verify-handover`, { pin });
+    return res.data;
+  },
   completeReferral: async (
     referralId: string,
     payload?: { outcome_status?: string; outcome_notes?: string; feedback_rating?: number }

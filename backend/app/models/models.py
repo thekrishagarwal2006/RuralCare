@@ -258,6 +258,8 @@ class Referral(Base):
     outcome_status = Column(String(40), nullable=True)
     outcome_notes = Column(Text, nullable=True)
     feedback_rating = Column(Integer, nullable=True)
+    handover_pin = Column(String(6), nullable=True)
+    handover_verified_at = Column(DateTime, nullable=True)
     completed_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

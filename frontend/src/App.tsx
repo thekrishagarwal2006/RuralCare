@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { WebSocketProvider } from './contexts/WebSocketContext';
 
 import { AppShell } from './components/AppShell';
+import { OfflineSyncBanner } from './components/ClinicalInsights';
 import { Login } from './pages/auth/Login';
 
 import { PHCDashboard } from './pages/phc/PHCDashboard';
@@ -86,6 +87,7 @@ export const App: React.FC = () => {
     <AuthProvider>
       <WebSocketProvider>
         <Router>
+          <OfflineSyncBanner />
           <AppRoutes />
         </Router>
       </WebSocketProvider>

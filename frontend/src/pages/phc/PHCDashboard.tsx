@@ -18,6 +18,7 @@ import { PHCCenter, Hospital, Referral } from '../../types';
 import { haversineDistanceKm } from '../../utils/geo';
 import { matchesHospitalSearch, matchesReferralSearch } from '../../utils/search';
 import { StatusBadge } from '../../components/StatusBadge';
+import { GoldenHourBadge, SbarHandoverCard } from '../../components/ClinicalInsights';
 import { AlertBanner } from '../../components/AlertBanner';
 import {
   Button,
@@ -305,7 +306,9 @@ export const PHCDashboard: React.FC = () => {
                       <span className="tabular-nums">
                         Created {new Date(ref.created_at).toLocaleTimeString()}
                       </span>
+                      <GoldenHourBadge createdAt={ref.created_at} status={ref.status} />
                     </div>
+                    <SbarHandoverCard referral={ref} />
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">

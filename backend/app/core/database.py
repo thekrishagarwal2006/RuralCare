@@ -78,6 +78,8 @@ def ensure_schema_updates():
             ("outcome_status", "VARCHAR(40)"),
             ("outcome_notes", "TEXT"),
             ("feedback_rating", "INTEGER"),
+            ("handover_pin", "VARCHAR(6)"),
+            ("handover_verified_at", "DATETIME"),
             ("completed_at", "DATETIME"),
         ],
     }

@@ -25,6 +25,7 @@ from app.models.models import (
 )
 from app.schemas.schemas import (
     ClinicalParseRequest,
+    HandoverVerifyRequest,
     ReferralAttachmentOut,
     ReferralCompleteRequest,
     ReferralCreate,
@@ -34,7 +35,7 @@ from app.schemas.schemas import (
 )
 from app.services.clinical_parser import clinical_parser
 from app.services.notification_service import notification_service
-from app.services.scoring_engine import calculate_hospital_score
+from app.services.scoring_engine import calculate_hospital_score, compute_hospital_surge_forecast
 from app.services.rerouting_engine import evaluate_rerouting
 from app.services.audit_service import log_referral_event
 from app.services.ambulance_dispatch import AmbulanceDispatchEngine
@@ -128,6 +129,7 @@ async def create_referral(
     parsed = await clinical_parser.parse_symptoms_async(referral_in.symptoms, vitals)
 
     code = generate_referral_code()
+    handover_pin = f"{random.randint(1000, 9999)}"
     referral = Referral(
         referral_code=code,
         patient_id=patient.id,
@@ -140,6 +142,7 @@ async def create_referral(
         heart_rate=referral_in.heart_rate,
         blood_pressure=referral_in.blood_pressure,
         notes=referral_in.notes,
+        handover_pin=handover_pin,
         status=ReferralStatus.PENDING,
     )
     db.add(referral)
@@ -312,15 +315,20 @@ async def get_hospital_recommendations(
     reqs = ref.requirements
 
     hospitals = db.query(Hospital).filter(Hospital.is_active == True).all()
+    active_refs = db.query(Referral).filter(Referral.status.in_(ACTIVE_REFERRAL_STATUSES)).all()
+    surge_map = compute_hospital_surge_forecast(hospitals, active_refs)
+
     candidates = []
     for hosp in hospitals:
         if not hosp.resources:
             continue
+        inbound_icu_cnt = surge_map.get(hosp.id, {}).get("inbound_icu_referrals", 0)
         candidate_data = calculate_hospital_score(
             hospital=hosp,
             requirements=reqs,
             phc_lat=phc_lat,
             phc_lon=phc_lon,
+            inbound_icu_count=inbound_icu_cnt,
         )
         candidates.append(candidate_data)
 
@@ -692,6 +700,60 @@ def download_referral_attachment(
         media_type=att.content_type,
         headers={"Content-Disposition": f'inline; filename="{att.file_name}"'},
     )
+
+
+@router.post("/{id}/verify-handover")
+async def verify_patient_handover(
+    id: str,
+    payload: HandoverVerifyRequest,
+    current_user: User = Depends(
+        require_roles([UserRole.HOSPITAL_STAFF, UserRole.COMMAND_CENTER, UserRole.ADMIN])
+    ),
+    db: Session = Depends(get_db),
+):
+    ref = db.query(Referral).filter(Referral.id == id).first()
+    if not ref:
+        raise HTTPException(status_code=404, detail="Referral not found")
+    if (
+        current_user.role == UserRole.HOSPITAL_STAFF
+        and current_user.associated_entity_id
+        and ref.assigned_hospital_id != current_user.associated_entity_id
+    ):
+        raise HTTPException(status_code=403, detail="Only assigned hospital staff may verify handover")
+    if ref.handover_pin and payload.pin.strip() != ref.handover_pin:
+        raise HTTPException(status_code=400, detail="Invalid 4-digit handover PIN")
+
+    ref.handover_verified_at = datetime.utcnow()
+    db.commit()
+
+    log_referral_event(
+        db=db,
+        referral_id=ref.id,
+        event_type="HANDOVER_VERIFIED",
+        description=f"ER patient handover verified via 4-digit PIN for {ref.referral_code}.",
+        actor_id=current_user.id,
+    )
+
+    extra_channels = [f"phc/{ref.phc_id}"]
+    if ref.assigned_hospital_id:
+        extra_channels.append(f"hospital/{ref.assigned_hospital_id}")
+    if ref.assigned_ambulance_id:
+        extra_channels.append(f"ambulance/{ref.assigned_ambulance_id}")
+    await ws_manager.publish_event(
+        channel="command-center",
+        event_type="HANDOVER_VERIFIED",
+        data={
+            "referral_id": ref.id,
+            "referral_code": ref.referral_code,
+            "handover_verified_at": ref.handover_verified_at.isoformat(),
+        },
+        extra_channels=extra_channels,
+    )
+    return {
+        "referral_id": ref.id,
+        "handover_verified_at": ref.handover_verified_at,
+        "status": "VERIFIED",
+    }
 
 
 @router.post("/{id}/complete")

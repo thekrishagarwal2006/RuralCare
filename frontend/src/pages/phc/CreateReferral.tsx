@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { referralApi } from '../../services/api';
+import { enqueueOfflineAction } from '../../utils/offlineQueue';
 import { Button, Card, Input, Select, Textarea } from '../../components/ui';
 
 const deriveSuggestedRequirements = (symptoms: string, spo2Val: number | '') => {
@@ -223,29 +224,42 @@ export const CreateReferral: React.FC = () => {
       return;
     }
 
+    const payload = {
+      patient_name: patientName.trim(),
+      age: Number(age),
+      gender,
+      contact_number: contactNumber.trim() || undefined,
+      abha_id: abhaId.trim() || undefined,
+      medical_history: medicalHistory.trim() || undefined,
+      phc_id: user?.associated_entity_id || 'phc-shirur-01',
+      emergency_type: emergencyType,
+      priority,
+      symptoms: symptoms.trim(),
+      spo2: spo2 !== '' ? Number(spo2) : null,
+      heart_rate: heartRate !== '' ? Number(heartRate) : null,
+      blood_pressure: bp.trim() || null,
+      notes: notes.trim() || null,
+      requires_icu: reqIcu,
+      requires_ventilator: reqVentilator,
+      requires_oxygen: reqOxygen,
+      requires_emergency_physician: reqPhysician,
+      specialist_type: specialistType.trim() || undefined,
+    };
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      enqueueOfflineAction({
+        kind: 'CREATE_REFERRAL',
+        label: `Offline referral for ${payload.patient_name}`,
+        endpoint: '/referrals',
+        payload,
+      });
+      setError('Internet offline — referral saved locally and will auto-sync as soon as connection returns.');
+      return;
+    }
+
     setLoading(true);
     try {
-      const created = await referralApi.createReferral({
-        patient_name: patientName.trim(),
-        age: Number(age),
-        gender,
-        contact_number: contactNumber.trim() || undefined,
-        abha_id: abhaId.trim() || undefined,
-        medical_history: medicalHistory.trim() || undefined,
-        phc_id: user?.associated_entity_id || 'phc-shirur-01',
-        emergency_type: emergencyType,
-        priority,
-        symptoms: symptoms.trim(),
-        spo2: spo2 !== '' ? Number(spo2) : null,
-        heart_rate: heartRate !== '' ? Number(heartRate) : null,
-        blood_pressure: bp.trim() || null,
-        notes: notes.trim() || null,
-        requires_icu: reqIcu,
-        requires_ventilator: reqVentilator,
-        requires_oxygen: reqOxygen,
-        requires_emergency_physician: reqPhysician,
-        specialist_type: specialistType.trim() || undefined,
-      });
+      const created = await referralApi.createReferral(payload);
 
       if (attachmentFile) {
         await referralApi.uploadAttachment(created.id, attachmentFile).catch(() => {});
@@ -253,7 +267,17 @@ export const CreateReferral: React.FC = () => {
 
       navigate(`/phc/recommendations/${created.id}`);
     } catch (err: any) {
-      setError(err?.response?.data?.detail || 'Failed to create emergency referral.');
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        enqueueOfflineAction({
+          kind: 'CREATE_REFERRAL',
+          label: `Offline referral for ${payload.patient_name}`,
+          endpoint: '/referrals',
+          payload,
+        });
+        setError('Connection dropped — referral queued offline and will auto-sync when online.');
+      } else {
+        setError(err?.response?.data?.detail || 'Failed to create emergency referral.');
+      }
     } finally {
       setLoading(false);
     }

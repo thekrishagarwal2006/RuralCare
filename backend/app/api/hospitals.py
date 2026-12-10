@@ -20,6 +20,7 @@ from app.schemas.schemas import HospitalOut, HospitalResourceOut, ResourceUpdate
 from app.websocket.connection_manager import ws_manager
 from app.services.rerouting_engine import evaluate_rerouting
 from app.services.audit_service import log_referral_event
+from app.services.scoring_engine import compute_hospital_surge_forecast
 
 router = APIRouter(prefix="/hospitals", tags=["Hospitals"])
 
@@ -119,6 +120,8 @@ def get_hospital_accountability_stats(id: str, db: Session = Depends(get_db)):
         })
 
     accepted_count = max(accepted_events_count, completed_count + active_count)
+    active_for_hosp = [r for r in assigned_refs if r.status in ACTIVE_REFERRAL_STATUSES]
+    surge_map = compute_hospital_surge_forecast([hosp], active_for_hosp)
     return {
         "hospital_id": hosp.id,
         "hospital_name": hosp.name,
@@ -127,6 +130,7 @@ def get_hospital_accountability_stats(id: str, db: Session = Depends(get_db)):
         "completed_count": completed_count,
         "active_count": active_count,
         "recent_decisions": matched_events[:12],
+        "surge_forecast": surge_map.get(hosp.id),
     }
 
 

@@ -18,6 +18,7 @@ import { useWebSocketContext } from '../../contexts/WebSocketContext';
 import { ambulanceApi, hospitalApi, referralApi, reroutingApi } from '../../services/api';
 import { Ambulance, Hospital, HospitalResource, Referral } from '../../types';
 import { matchesReferralSearch } from '../../utils/search';
+import { GoldenHourBadge, SbarHandoverCard, SurgeForecastBanner } from '../../components/ClinicalInsights';
 import { StatusBadge } from '../../components/StatusBadge';
 import { AlertBanner } from '../../components/AlertBanner';
 import {
@@ -288,6 +289,11 @@ export const HospitalDashboard: React.FC = () => {
         />
       )}
 
+      <SurgeForecastBanner
+        forecast={hospStats?.surge_forecast}
+        title="Predictive ICU Bottleneck Alert"
+      />
+
       {/* Facility Header */}
       <Card padding="md" className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="space-y-1.5">
@@ -457,11 +463,17 @@ export const HospitalDashboard: React.FC = () => {
                         <span className="text-sm font-medium text-[#64748B] tabular-nums">
                           SpO2 {ref.spo2 ?? '—'}% • HR {ref.heart_rate ?? '—'}
                         </span>
+                        <GoldenHourBadge createdAt={ref.created_at} status={ref.status} />
                       </div>
                       <p className="text-base text-[#1E293B]">
                         <strong>{ref.patient?.name || 'Patient'}</strong> — {ref.emergency_type}
                       </p>
                       <p className="text-sm text-[#64748B] line-clamp-1">{ref.symptoms}</p>
+                      <SbarHandoverCard
+                        referral={ref}
+                        canVerifyPin={true}
+                        onPinVerified={() => loadHospitalData(selectedHospId)}
+                      />
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 shrink-0">

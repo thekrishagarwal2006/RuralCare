@@ -180,6 +180,8 @@ class ReferralOut(BaseModel):
     outcome_status: Optional[str] = None
     outcome_notes: Optional[str] = None
     feedback_rating: Optional[int] = None
+    handover_pin: Optional[str] = None
+    handover_verified_at: Optional[datetime] = None
     completed_at: Optional[datetime] = None
     created_at: datetime
     patient: Optional[PatientOut] = None
@@ -189,7 +191,16 @@ class ReferralOut(BaseModel):
     attachments: List[ReferralAttachmentOut] = []
     model_config = ConfigDict(from_attributes=True)
 
+class HandoverVerifyRequest(BaseModel):
+    pin: str = Field(..., min_length=4, max_length=6)
+
 # Hospital Recommendation Candidate
+class ScoreBreakdown(BaseModel):
+    eta_score: float
+    capacity_score: float
+    tier_specialist_score: float
+    load_stability_score: float
+
 class HospitalCandidate(BaseModel):
     hospital: HospitalOut
     hospital_id: str
@@ -203,6 +214,10 @@ class HospitalCandidate(BaseModel):
     oxygen_available: bool
     score: float
     recommendation_reason: str
+    score_breakdown: Optional[ScoreBreakdown] = None
+    surge_risk: str = "NORMAL"
+    inbound_icu_count: int = 0
+    projected_icu_after_inbound: Optional[int] = None
     model_config = ConfigDict(from_attributes=True)
 
 # Ambulance & Location Schemas

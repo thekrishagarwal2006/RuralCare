@@ -12,6 +12,7 @@ import {
   Scale,
 } from 'lucide-react';
 import { referralApi } from '../../services/api';
+import { XAIScoreBreakdown } from '../../components/ClinicalInsights';
 import { useWebSocketContext } from '../../contexts/WebSocketContext';
 import { HospitalCandidate, Referral } from '../../types';
 import { matchesHospitalSearch } from '../../utils/search';
@@ -424,6 +425,13 @@ export const Recommendations: React.FC = () => {
                         </div>
                       </div>
                     </div>
+
+                    <XAIScoreBreakdown
+                      breakdown={cand.score_breakdown}
+                      surgeRisk={cand.surge_risk}
+                      inboundIcuCount={cand.inbound_icu_count}
+                      projectedIcu={cand.projected_icu_after_inbound}
+                    />
 
                     {cand.missing_capabilities.length > 0 && (
                       <p className="text-sm font-medium text-[#D97706]">

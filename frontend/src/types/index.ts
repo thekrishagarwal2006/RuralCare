@@ -109,11 +109,34 @@ export interface Referral {
   heart_rate?: number;
   blood_pressure?: string;
   notes?: string;
+  handover_pin?: string;
+  handover_verified_at?: string;
   created_at: string;
   patient?: Patient;
   requirements?: ReferralRequirement;
   hospital?: Hospital;
   phc?: PHCCenter;
+}
+
+export interface ScoreBreakdown {
+  eta_score: number;
+  capacity_score: number;
+  tier_specialist_score: number;
+  load_stability_score: number;
+}
+
+export interface HospitalSurgeForecast {
+  hospital_id: string;
+  hospital_name: string;
+  icu_available: number;
+  icu_total: number;
+  ventilators_available: number;
+  inbound_active_referrals: number;
+  inbound_icu_referrals: number;
+  inbound_vent_referrals: number;
+  projected_icu_after_inbound: number;
+  surge_risk: 'NORMAL' | 'WATCH' | 'CRITICAL' | string;
+  forecast_message: string;
 }
 
 export interface HospitalCandidate {
@@ -129,6 +152,10 @@ export interface HospitalCandidate {
   oxygen_available: boolean;
   score: number;
   recommendation_reason: string;
+  score_breakdown?: ScoreBreakdown;
+  surge_risk?: string;
+  inbound_icu_count?: number;
+  projected_icu_after_inbound?: number;
 }
 
 export interface Ambulance {

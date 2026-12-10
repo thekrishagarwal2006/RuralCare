@@ -18,6 +18,7 @@ from app.models.models import (
     ACTIVE_REFERRAL_STATUSES,
 )
 from app.api.ambulances import _serialize_ambulance
+from app.services.scoring_engine import compute_hospital_surge_forecast
 
 router = APIRouter(prefix="/command-center", tags=["Command Center"])
 
@@ -90,6 +91,12 @@ def get_command_center_overview(
     total_vent_total = sum(h.resources.ventilators_total for h in hospitals if h.resources)
     total_vent_avail = sum(h.resources.ventilators_available for h in hospitals if h.resources)
 
+    surge_map = compute_hospital_surge_forecast(hospitals, active_referrals)
+    surge_alerts = sorted(
+        [s for s in surge_map.values() if s["surge_risk"] in ("CRITICAL", "WATCH")],
+        key=lambda x: (0 if x["surge_risk"] == "CRITICAL" else 1, -x["inbound_icu_referrals"]),
+    )
+
     return {
         "hospitals_count": len(hospitals),
         "phcs_count": len(phcs),
@@ -102,6 +109,7 @@ def get_command_center_overview(
             "total_ventilators_available": total_vent_avail,
             "completed_transfers": completed_transfers,
         },
+        "surge_alerts": surge_alerts,
         "hospitals": hospitals,
         "phcs": phcs,
         "ambulances": [_serialize_ambulance(a) for a in ambulances],
