@@ -369,6 +369,11 @@ export const AmbulanceDashboard: React.FC = () => {
       const nowMs = Date.now();
 
       const prev = lastGpsFixRef.current;
+      // Ignore coarse cell-tower fixes (>120m) once we already have a locked GPS fix
+      if (!forcePush && prev && accuracy && accuracy > 120) {
+        setGpsAccuracy(accuracy);
+        return;
+      }
       let speedKmh = speed !== null && speed !== undefined && !isNaN(speed) ? speed * 3.6 : 0;
       let computedHeading =
         heading !== null && heading !== undefined && !isNaN(heading) ? heading : 0;
