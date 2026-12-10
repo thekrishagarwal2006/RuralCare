@@ -320,14 +320,24 @@ def sync_verified_pune_dataset_to_db():
             ]
             existing_phcs = db.query(PHCCenter).all()
             existing_phc_names = {p.name.strip().lower() for p in existing_phcs}
-            existing_phc_ids = {p.id for p in existing_phcs}
+            existing_phcs_by_id = {p.id: p for p in existing_phcs}
 
             with open(phc_csv, "r", encoding="utf-8") as f:
                 phc_rows = list(csv.DictReader(f))
             for i, prow in enumerate(phc_rows):
                 pname = prow["name"].strip()
                 pid, puser, ppass = phc_id_map[i] if i < len(phc_id_map) else (f"phc-mh-{i+1:02d}", f"phc_pune_{i+1}", f"PhcPune@{i+1}2026")
-                if pname.lower() in existing_phc_names or (pid and pid in existing_phc_ids):
+                if pid in existing_phcs_by_id:
+                    existing_p = existing_phcs_by_id[pid]
+                    if i >= 26 and existing_p.name != pname:
+                        existing_p.name = pname
+                        existing_p.city = prow["city"].strip()
+                        existing_p.latitude = float(prow["latitude"])
+                        existing_p.longitude = float(prow["longitude"])
+                        existing_p.contact_number = prow["contact_number"].strip()
+                        added_phcs += 1
+                    continue
+                if pname.lower() in existing_phc_names:
                     continue
                 phc = PHCCenter(
                     id=pid,
@@ -342,7 +352,7 @@ def sync_verified_pune_dataset_to_db():
                 db.add(phc)
                 db.flush()
                 existing_phc_names.add(pname.lower())
-                existing_phc_ids.add(phc.id)
+                existing_phcs_by_id[phc.id] = phc
 
                 uname = puser
                 suffix = 1

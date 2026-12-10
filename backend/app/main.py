@@ -41,6 +41,10 @@ async def lifespan(app: FastAPI):
                     db.query(Hospital).count() < 150
                     or db.query(PHCCenter).count() < 51
                     or db.query(Ambulance).count() < 50
+                    or db.query(PHCCenter)
+                    .filter(PHCCenter.id == "phc-mh-27", PHCCenter.name.like("%Urban PHC%"))
+                    .first()
+                    is not None
                 )
             db.close()
             if user_count == 0:
