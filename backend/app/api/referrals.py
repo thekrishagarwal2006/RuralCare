@@ -226,6 +226,129 @@ def get_phc_referrals(
     )
 
 
+@router.get("/history/summary")
+def get_completed_records_summary(
+    entity_type: str,
+    entity_id: Optional[str] = None,
+    period: str = "all",
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Return day, month, year, and all-time completed/cancelled referral records for PHC, Hospital, or Ambulance."""
+    etype = entity_type.lower().strip()
+    if etype not in ("phc", "hospital", "ambulance"):
+        raise HTTPException(status_code=400, detail="entity_type must be phc, hospital, or ambulance")
+
+    target_id = entity_id or current_user.associated_entity_id
+    if current_user.role == UserRole.PHC_DOCTOR:
+        if etype != "phc" or (current_user.associated_entity_id and target_id != current_user.associated_entity_id):
+            raise HTTPException(status_code=403, detail="Unauthorized for another facility's records")
+    elif current_user.role == UserRole.HOSPITAL_STAFF:
+        if etype != "hospital" or (current_user.associated_entity_id and target_id != current_user.associated_entity_id):
+            raise HTTPException(status_code=403, detail="Unauthorized for another hospital's records")
+    elif current_user.role == UserRole.AMBULANCE_OPERATOR:
+        if etype != "ambulance" or (current_user.associated_entity_id and target_id != current_user.associated_entity_id):
+            raise HTTPException(status_code=403, detail="Unauthorized for another ambulance's records")
+
+    q = db.query(Referral).filter(
+        Referral.status.in_([ReferralStatus.COMPLETED, ReferralStatus.CANCELLED])
+    )
+    if etype == "phc" and target_id:
+        q = q.filter(Referral.phc_id == target_id)
+    elif etype == "hospital" and target_id:
+        q = q.filter(Referral.assigned_hospital_id == target_id)
+    elif etype == "ambulance" and target_id:
+        q = q.filter(Referral.assigned_ambulance_id == target_id)
+
+    all_closed = q.order_by(Referral.updated_at.desc()).all()
+    now = datetime.utcnow()
+
+    today_count = 0
+    month_count = 0
+    year_count = 0
+    completed_count = 0
+    cancelled_count = 0
+    ratings = []
+    daily_buckets = {}
+    monthly_buckets = {}
+    yearly_buckets = {}
+    filtered_records = []
+
+    for ref in all_closed:
+        ts = ref.completed_at or ref.updated_at or ref.created_at
+        if ref.status == ReferralStatus.COMPLETED:
+            completed_count += 1
+        else:
+            cancelled_count += 1
+        if ref.feedback_rating:
+            ratings.append(ref.feedback_rating)
+
+        if ts:
+            is_year = ts.year == now.year
+            is_month = is_year and ts.month == now.month
+            is_day = is_month and ts.day == now.day
+            if is_day:
+                today_count += 1
+            if is_month:
+                month_count += 1
+            if is_year:
+                year_count += 1
+
+            d_key = ts.strftime("%Y-%m-%d")
+            m_key = ts.strftime("%Y-%m")
+            y_key = ts.strftime("%Y")
+            daily_buckets[d_key] = daily_buckets.get(d_key, 0) + 1
+            monthly_buckets[m_key] = monthly_buckets.get(m_key, 0) + 1
+            yearly_buckets[y_key] = yearly_buckets.get(y_key, 0) + 1
+        else:
+            is_day = is_month = is_year = False
+
+        p = period.lower().strip()
+        include = (
+            p == "all"
+            or (p == "day" and is_day)
+            or (p == "month" and is_month)
+            or (p == "year" and is_year)
+        )
+        if include:
+            filtered_records.append({
+                "id": ref.id,
+                "referral_code": ref.referral_code,
+                "patient_name": ref.patient.name if ref.patient else "Patient",
+                "emergency_type": ref.emergency_type,
+                "priority": ref.priority,
+                "status": ref.status.value,
+                "outcome_status": ref.outcome_status,
+                "outcome_notes": ref.outcome_notes,
+                "feedback_rating": ref.feedback_rating,
+                "phc_name": ref.phc.name if ref.phc else None,
+                "hospital_name": ref.hospital.name if ref.hospital else None,
+                "created_at": ref.created_at,
+                "completed_at": ref.completed_at or ref.updated_at,
+            })
+
+    return {
+        "entity_type": etype,
+        "entity_id": target_id,
+        "period": period,
+        "summary": {
+            "today_count": today_count,
+            "this_month_count": month_count,
+            "this_year_count": year_count,
+            "all_time_count": len(all_closed),
+            "completed_count": completed_count,
+            "cancelled_count": cancelled_count,
+            "avg_rating": round(sum(ratings) / len(ratings), 2) if ratings else None,
+        },
+        "breakdowns": {
+            "daily": [{"label": k, "count": v} for k, v in sorted(daily_buckets.items(), reverse=True)[:14]],
+            "monthly": [{"label": k, "count": v} for k, v in sorted(monthly_buckets.items(), reverse=True)[:12]],
+            "yearly": [{"label": k, "count": v} for k, v in sorted(yearly_buckets.items(), reverse=True)],
+        },
+        "records": filtered_records[:100],
+    }
+
+
 @router.get("/{id}", response_model=ReferralOut)
 def get_referral(
     id: str,

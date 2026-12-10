@@ -19,6 +19,7 @@ import { ambulanceApi, hospitalApi, referralApi, reroutingApi } from '../../serv
 import { Ambulance, Hospital, HospitalResource, Referral } from '../../types';
 import { matchesReferralSearch } from '../../utils/search';
 import { GoldenHourBadge, SbarHandoverCard, SurgeForecastBanner } from '../../components/ClinicalInsights';
+import { CompletedRecordsPanel } from '../../components/CompletedRecordsPanel';
 import { StatusBadge } from '../../components/StatusBadge';
 import { AlertBanner } from '../../components/AlertBanner';
 import {
@@ -627,6 +628,12 @@ export const HospitalDashboard: React.FC = () => {
           )}
         </Card>
       )}
+
+      <CompletedRecordsPanel
+        entityType="hospital"
+        entityId={selectedHospId || user?.associated_entity_id || undefined}
+        title="Hospital Completed Admissions (Day / Month / Year)"
+      />
 
       <ConfirmDialog
         open={Boolean(rejectTarget)}

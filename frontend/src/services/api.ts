@@ -180,6 +180,16 @@ export const referralApi = {
     const res = await api.get(`/referrals/hospital/${hospitalId}/incoming`);
     return res.data;
   },
+  getHistorySummary: async (
+    entityType: 'phc' | 'hospital' | 'ambulance',
+    entityId?: string,
+    period: 'day' | 'month' | 'year' | 'all' = 'all'
+  ) => {
+    const res = await api.get('/referrals/history/summary', {
+      params: { entity_type: entityType, entity_id: entityId, period },
+    });
+    return res.data;
+  },
   getActiveForAmbulance: async (ambulanceId: string): Promise<Referral | null> => {
     const res = await api.get(`/referrals/ambulance/${ambulanceId}/active`);
     return res.data;

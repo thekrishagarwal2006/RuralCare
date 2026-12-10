@@ -19,6 +19,7 @@ import { haversineDistanceKm } from '../../utils/geo';
 import { matchesHospitalSearch, matchesReferralSearch } from '../../utils/search';
 import { StatusBadge } from '../../components/StatusBadge';
 import { GoldenHourBadge, SbarHandoverCard } from '../../components/ClinicalInsights';
+import { CompletedRecordsPanel } from '../../components/CompletedRecordsPanel';
 import { AlertBanner } from '../../components/AlertBanner';
 import {
   Button,
@@ -453,6 +454,12 @@ export const PHCDashboard: React.FC = () => {
           </div>
         )}
       </div>
+
+      <CompletedRecordsPanel
+        entityType="phc"
+        entityId={user?.associated_entity_id || 'phc-shirur-01'}
+        title="PHC Completed Transfers (Day / Month / Year)"
+      />
     </div>
   );
 };

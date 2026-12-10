@@ -24,6 +24,7 @@ import {
   Navigation,
 } from 'lucide-react';
 import { GoldenHourBadge, SbarHandoverCard } from '../../components/ClinicalInsights';
+import { CompletedRecordsPanel } from '../../components/CompletedRecordsPanel';
 import { useAuth } from '../../contexts/AuthContext';
 import { ambulanceApi, hospitalApi, reroutingApi, referralApi } from '../../services/api';
 import {
@@ -1340,6 +1341,12 @@ export const AmbulanceDashboard: React.FC = () => {
           </div>
         )}
       </Card>
+
+      <CompletedRecordsPanel
+        entityType="ambulance"
+        entityId={selectedAmbId || user?.associated_entity_id || undefined}
+        title="Ambulance Completed Trips (Day / Month / Year)"
+      />
 
       <ConfirmDialog
         open={confirmAction !== null}
