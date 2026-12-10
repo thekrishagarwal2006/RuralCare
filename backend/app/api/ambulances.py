@@ -1,3 +1,4 @@
+import asyncio
 from typing import List, Optional
 from datetime import datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -529,7 +530,34 @@ async def get_ambulance_route(
         s_lon = amb.current_longitude if amb.current_longitude else active_ref.phc.longitude
         e_lat = active_ref.hospital.latitude
         e_lon = active_ref.hospital.longitude
-        route = await get_osrm_route(s_lat, s_lon, e_lat, e_lon)
+
+        pre_pickup = active_ref.status in (
+            ReferralStatus.PENDING,
+            ReferralStatus.ACCEPTED,
+            ReferralStatus.HOSPITAL_ACCEPTED,
+            ReferralStatus.AMBULANCE_ASSIGNED,
+        )
+        dist_to_phc = haversine_distance_km(s_lat, s_lon, active_ref.phc.latitude, active_ref.phc.longitude)
+
+        if pre_pickup and dist_to_phc > 0.3:
+            leg1, leg2 = await asyncio.gather(
+                get_osrm_route(s_lat, s_lon, active_ref.phc.latitude, active_ref.phc.longitude),
+                get_osrm_route(active_ref.phc.latitude, active_ref.phc.longitude, e_lat, e_lon),
+            )
+            combined_poly = list(leg1.get("polyline") or []) + list((leg2.get("polyline") or [])[1:])
+            total_dist = round((leg1.get("distance_km") or 0) + (leg2.get("distance_km") or 0), 2)
+            total_eta = max(1, int((leg1.get("eta_minutes") or 0) + (leg2.get("eta_minutes") or 0)))
+            route = {
+                "distance_km": total_dist,
+                "eta_minutes": total_eta,
+                "polyline": combined_poly,
+                "source": leg2.get("source") or leg1.get("source") or "osrm",
+                "route_phase": "PICKUP_THEN_TRANSFER",
+            }
+        else:
+            route = await get_osrm_route(s_lat, s_lon, e_lat, e_lon)
+            route["route_phase"] = "TRANSFER_TO_HOSPITAL"
+
         # Distinguish raw OSRM road travel time from traffic-aware heuristic ETA
         hour = datetime.now().hour
         traffic_factor = 1.25 if (8 <= hour <= 11 or 17 <= hour <= 21) else 1.10
